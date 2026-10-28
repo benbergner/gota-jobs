@@ -1,7 +1,8 @@
 # Data layout on R2
 
-What the jobs here write and the site's Pages Functions read (`functions/_forecast.ts`,
-`functions/_places.ts` in the game's repository). Change both together and bump `format`.
+What the jobs here write and the site reads: its Pages Functions (`functions/_forecast.ts`,
+`functions/_places.ts` in the game's repository) and, for the routes, the browser. Change both
+together and bump `format`.
 
 ## Forecast: `weather/forecast/global/`
 
@@ -68,3 +69,58 @@ more.
   starting with `abc` (normalised: lower case, umlauts spelled out, no accents), most populous first.
 - `sitemap/<lang>-<n>.txt`: the pages of language `lang` (`de`, `en`) for sitemap `n`, 10,000 a file, a
   line each: the slug, a tab, the place's `x`.
+
+## Routes: `routes/`
+
+From OpenStreetMap (© OpenStreetMap contributors, ODbL) by `routes.py`: the signed routes (route
+relations) worth listing, with elevation from AWS Terrain Tiles. Read by the 2D map's Routes tab
+(ROUTES.md). Built by hand for now and uploaded with the map data (`npm run deploy-data` from
+`public/data/routes/`).
+
+`index.json` (the only file under a fixed name): `build`; `extract` and `extractDate` (the OSM data's
+time); `cellZoom` (10); `cells` (`"x/y"` of the cells that have routes); `detailShards` (64); `counts`
+per activity; `attribution`. Each build's files lie under `<build>/` and never change; a rebuild
+writes a new build and drops the old one.
+
+**Lines** are flat integer arrays: the first point's longitude and latitude in 1e-5 degrees (~1 m),
+then each next point's differences, `[lon0, lat0, dlon1, dlat1, …]`.
+
+`<build>/cell/<x>-<y>.json`: `{ routes: [...] }`, every listed route touching the z10 tile `x`, `y`
+(~25 km), its summary and its line within the tile:
+
+| key | |
+|---|---|
+| `id` | the OSM relation ID |
+| `activity` | `hiking`, `cycling`, `mtb`, `running`, `horse`, `skating`, `winter` |
+| `route` | `route=*` as tagged (`hiking`, `foot`, `bicycle`, `fitness_trail`, …) |
+| `name` | `name`, else `ref`; `ref` too when both are tagged |
+| `network` | `lwn`, `rwn`, `nwn`, `iwn`, `lcn`, … as tagged |
+| `symbol` | `osmc:symbol` split: `way` (the waymark's colour), `bg`, `fg`, `text`, `textColor`; or only `way` from `colour` |
+| `length` | m along the main line (one-way sections' two branches counted half each) |
+| `up`, `down`, `high`, `low` | climb and descent, highest and lowest point (m) |
+| `loop` | a round trip (tagged, or the line closes on itself) |
+| `parts` | how many pieces the line is in (gaps up to 1 km are kept) |
+| `continues` | the route goes on beyond the extract (another country) |
+| `difficulty` | `easy`, `moderate`, `hard` |
+| `minutes` | estimated time (absent for running: the client applies the runner's pace) |
+| `sac`, `mtb` | hardest `sac_scale` and `mtb:scale` over 100 m or more, where tagged |
+| `surface` | length shares of `paved`, `unpaved`, `unknown` (over 1 %) |
+| `partOf` | the name of the topmost superroute or route master it belongs to |
+| `bbox` | `[west, south, east, north]` |
+| `start` | a line of one point: where the main line starts |
+| `preview` | the whole route in at most 64 points, as lines (pieces), for the card |
+| `detail` | `[shard, offset, length]`: its record in `detail/<shard>.bin` |
+| `line` | its lines within the tile (and 2 % around it), simplified to 20 m, for the map |
+
+`<build>/detail/<n>.bin`: gzipped JSON records one after another, one per route (`id % 64`), each read
+with one byte range (`detail` above): `id`; `lines` (the main line's pieces at 5 m, longest first,
+the start at the first piece's first point); `back` (the other branch of one-way sections) and `side`
+(alternatives, approaches, excursions: one line per way); `profileStep` (100) and `profile` (per
+piece, `{ from, ele }`: its distance from the start and the elevation every `profileStep` m);
+`surface`; `ways` (length shares of `path`, `track`, `cycleway`, `street`, `road`, `other`); `along`
+(up to 60 places within 100 m of the line, by `at`, m from the start: `kind` one of `viewpoint`,
+`peak`, `shelter`, `hut`, `water`, `toilets`, `food`, `sight`; `name`, `ele` for peaks, `pos` a
+one-point line); `there` (the nearest `station` within 1 km, `bus_stop` and `parking` within 500 m of
+the start, `end` 0, and of the end of an A → B route, `end` 1: `dist` m, `name`, `pos`); and as
+tagged `name_de`, `name_en`, `from`, `to`, `operator`, `website`, `wikidata`, `wikipedia`,
+`description`, `description_de`, `description_en`, `distance`.

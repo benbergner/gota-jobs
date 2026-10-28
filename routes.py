@@ -1,28 +1,46 @@
 #!/usr/bin/env python3
 """
-Signed routes from OpenStreetMap (ROUTES.md): the waymarked hiking, cycling, MTB, running, riding and
-skating routes mappers have recorded as route relations. For now the spike (milestone 1): it reads an
-extract, builds each route from its member ways and writes what was found, to check the plan's
-estimates before the files for R2 are designed. Writes, under routes-spike/:
+Signed routes from OpenStreetMap (ROUTES.md): the waymarked hiking, cycling, MTB, running, riding,
+skating and winter routes mappers have recorded as route relations, each built from its member ways
+into lines, with its length, ascent and descent (AWS Terrain Tiles), surfaces, difficulty, estimated
+time, what's along the way and how to get to its start. Network segments and broken relations are
+left out (ROUTES.md, "What to leave out"). Writes, under routes/ (FORMAT.md):
 
-  report.json     counts per activity, network and role, lengths, parts and gaps, sizes, run time
-  routes.jsonl    one line per route: its tags, length, parts, largest gap, loop, bbox, surfaces
-  places.txt      the routes near a few test places, per activity
+  index.json                    the build, the extract's date, the cells, counts
+  <build>/cell/<x>-<y>.json     the routes touching a z10 tile: what a list's card shows, and the line
+                                within the tile for the map
+  <build>/detail/<n>.bin        the routes' details (full line, elevation profile, along the way): gzipped
+                                JSON records, each read by byte range (its summary says where)
 
-  python routes.py --pbf ../.cache/tiles/europe_germany.osm.pbf --out out
+and into --report, to look over: routes-places.txt (the routes near a few test places) and
+routes-dropped.tsv (what's left out and why).
+
+  python routes.py --pbf ../.cache/tiles/europe_germany.osm.pbf --out ../public/data
+
+Three passes over the extract: the route relations, then only their member ways, then only those ways'
+nodes, each filtered by ID in C++ (a location index of all nodes, filled and looked up for every way,
+takes hours for Germany); and one over the nodes for the places along the routes. Terrain tiles are
+downloaded once into cache/terrarium.
 """
 import argparse
 import array
 import collections
+import concurrent.futures as cf
+import gzip
+import io
 import json
 import math
 import os
+import re
 import resource
+import shutil
 import sys
 import time
+import urllib.request
 
 import numpy as np
 import osmium
+from PIL import Image
 
 # route=* of the relations taken, and the panel's activity each belongs to
 ACTIVITY = {
@@ -33,24 +51,70 @@ ACTIVITY = {
 }
 # the relation's tags kept
 KEEP = ['type', 'route', 'route_master', 'name', 'name:de', 'name:en', 'ref', 'from', 'to', 'network', 'operator',
-        'osmc:symbol', 'colour', 'symbol', 'network:type', 'roundtrip', 'distance', 'state', 'wikidata', 'wikipedia', 'website',
-        'description']
-# the member ways' tags kept (surface mix, difficulty)
+        'osmc:symbol', 'colour', 'symbol', 'network:type', 'roundtrip', 'distance', 'state', 'wikidata', 'wikipedia',
+        'website', 'description', 'description:de', 'description:en']
+# the member ways' tags kept (surface mix, way types, difficulty)
 WAY_KEEP = ['highway', 'surface', 'tracktype', 'smoothness', 'sac_scale', 'mtb:scale']
-# roles of a route's main line; the others (alternative, excursion, approach, connection, ...) are side lines
-MAIN_ROLES = {'', 'main', 'route', 'forward', 'backward'}
+# roles of a route's main line; `backward` ones are the other way along one-way sections, drawn but not
+# followed by the line; the rest (alternative, excursion, approach, connection, made-up ones) are side lines
+MAIN_ROLES = {'', 'main', 'route', 'forward'}
 PAVED = {'asphalt', 'paved', 'concrete', 'concrete:plates', 'concrete:lanes', 'paving_stones', 'sett', 'cobblestone',
          'unhewn_cobblestone', 'chipseal', 'metal', 'wood'}
 UNPAVED = {'unpaved', 'compacted', 'fine_gravel', 'gravel', 'pebblestone', 'ground', 'dirt', 'earth', 'grass', 'mud',
-           'sand', 'rock', 'woodchips', 'grass_paver', 'gravel;ground', 'stone'}
+           'sand', 'rock', 'woodchips', 'grass_paver', 'stone'}
 SAC = ['hiking', 'mountain_hiking', 'demanding_mountain_hiking', 'alpine_hiking', 'demanding_alpine_hiking',
        'difficult_alpine_hiking']
-SIMPLIFY_M = 5
-# the places whose routes are listed (name, lat, lon), and how far around them
+# way types by highway=*
+WAY_TYPE = {'path': 'path', 'footway': 'path', 'bridleway': 'path', 'steps': 'path', 'pedestrian': 'path',
+            'cycleway': 'cycleway', 'track': 'track',
+            'residential': 'street', 'living_street': 'street', 'service': 'street', 'unclassified': 'street',
+            'tertiary': 'road', 'secondary': 'road', 'primary': 'road', 'trunk': 'road',
+            'tertiary_link': 'road', 'secondary_link': 'road', 'primary_link': 'road'}
+# what's along the way (within ALONG_M) and at the start (GETTING_THERE: kind and how far), from nodes
+POI_TAGS = [('tourism', 'viewpoint'), ('natural', 'peak'), ('amenity', 'shelter'), ('tourism', 'alpine_hut'),
+            ('tourism', 'wilderness_hut'), ('amenity', 'drinking_water'), ('amenity', 'toilets'), ('amenity', 'cafe'),
+            ('amenity', 'restaurant'), ('amenity', 'biergarten'), ('tourism', 'attraction'), ('tourism', 'museum'),
+            ('historic', 'castle'), ('historic', 'ruins'), ('historic', 'monument'), ('railway', 'station'),
+            ('railway', 'halt'), ('highway', 'bus_stop'), ('amenity', 'parking')]
+POI_KIND = {'viewpoint': 'viewpoint', 'peak': 'peak', 'shelter': 'shelter', 'alpine_hut': 'hut', 'wilderness_hut': 'hut',
+            'drinking_water': 'water', 'toilets': 'toilets', 'cafe': 'food', 'restaurant': 'food', 'biergarten': 'food',
+            'attraction': 'sight', 'museum': 'sight', 'castle': 'sight', 'ruins': 'sight', 'monument': 'sight',
+            'station': 'station', 'halt': 'station', 'bus_stop': 'bus_stop', 'parking': 'parking'}
+ALONG = {'viewpoint', 'peak', 'shelter', 'hut', 'water', 'toilets', 'food', 'sight'}
+GETTING_THERE = {'station': 1000, 'bus_stop': 500, 'parking': 500}
+ALONG_M = 100
+ALONG_MAX = 60
+# lines: the details' at 5 m, the map's at 20 m, the card's preview at most this many points
+DETAIL_M = 5
+MAP_M = 20
+PREVIEW_POINTS = 64
+# elevation: Terrain Tiles at this zoom (~24 m pixels at 52° N; the sources are ~10–30 m), sampled every
+# SAMPLE_M, smoothed over SMOOTH samples, climbs counted past HYSTERESIS_M; the profile every PROFILE_M
+TERRAIN_ZOOM = 12
+TERRARIUM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
+SAMPLE_M = 25
+SMOOTH = 5
+HYSTERESIS_M = 3
+PROFILE_M = 100
+CELL_ZOOM = 10
+DETAIL_SHARDS = 64
+# what's left out: gaps over this, shorter routes, signpost-to-signpost sections ("A - B") under SEGMENT_M
+MAX_GAP_M = 1000
+# ... and over this share of its length: a 5 km hole in a 300 km trail is a mapping slip, in a loop of 10 km a broken relation
+MAX_GAP_SHARE = 0.02
+MIN_LENGTH_M = 1000
+SEGMENT_M = 3000
+SEGMENT_NAME = re.compile(r'^[^-–]{2,} [-–] [^-–]{2,}$')
+# whole networks mapped as one relation (a county's cycle network): by name (Radverkehrsnetz, Wegenetz,
+# MTB Netz), or in more pieces than a route has
+NETWORK_NAME = re.compile(r'(?i)\w*netz\b|\bnetwork\b')
+MAX_PIECES = 100
+# the places whose routes are listed in routes-places.txt (name, lat, lon), and how far around them
 TEST_PLACES = [('Werder (Havel)', 52.3786, 12.9356), ('Potsdam', 52.3989, 13.0657), ('Berlin-Mitte', 52.5200, 13.4050),
                ('Leipzig', 51.3397, 12.3731), ('Garmisch-Partenkirchen', 47.4917, 11.0955), ('Grömitz', 54.1488, 10.9578)]
 NEAR_M = 3000
 R = 6371008.8
+E5 = 1e5
 
 
 def log(*a):
@@ -62,21 +126,24 @@ def rss_mb() -> float:
     return r / 1e6 if sys.platform == 'darwin' else r / 1e3
 
 
-def lengths(xy: np.ndarray) -> np.ndarray:
-    """The segments' lengths in metres of a line of (lon, lat) in degrees."""
-    lat = np.radians(xy[:, 1])
-    dx = np.radians(np.diff(xy[:, 0])) * np.cos((lat[1:] + lat[:-1]) / 2)
-    dy = np.diff(lat)
-    return np.hypot(dx, dy) * R
+def metres(xy: np.ndarray, lat0: float) -> np.ndarray:
+    """(lon, lat) degrees as metres east and north, flat around lat0."""
+    k = math.pi / 180 * R
+    return np.column_stack((xy[:, 0] * k * math.cos(math.radians(lat0)), xy[:, 1] * k))
 
 
-def simplified(xy: np.ndarray, tol: float) -> int:
-    """How many points Douglas-Peucker keeps of a line at tol metres."""
+def cumulative(xy: np.ndarray) -> np.ndarray:
+    """Distance (m) from the first point at each point of a line of (lon, lat)."""
+    p = metres(xy, float(xy[:, 1].mean()))
+    return np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))))
+
+
+def simplify(xy: np.ndarray, tol: float) -> np.ndarray:
+    """Douglas-Peucker at tol metres: the points kept."""
     n = len(xy)
     if n <= 2:
-        return n
-    k = math.cos(math.radians(float(xy[:, 1].mean())))
-    p = np.column_stack(((xy[:, 0] - xy[0, 0]) * k, xy[:, 1] - xy[0, 1])) * (math.pi / 180 * R)
+        return xy
+    p = metres(xy, float(xy[:, 1].mean()))
     keep = np.zeros(n, bool)
     keep[0] = keep[-1] = True
     stack = [(0, n - 1)]
@@ -92,7 +159,13 @@ def simplified(xy: np.ndarray, tol: float) -> int:
         if dist[i] > tol:
             keep[a + 1 + i] = True
             stack += [(a, a + 1 + i), (a + 1 + i, b)]
-    return int(keep.sum())
+    return xy[keep]
+
+
+def encode(xy: np.ndarray) -> list[int]:
+    """A line as integers: lon, lat of the first point (1e-5 degrees, ~1 m), then the differences."""
+    q = np.round(xy * E5).astype(np.int64)
+    return np.vstack((q[:1], np.diff(q, axis=0))).ravel().tolist()
 
 
 def dist_m(lon1, lat1, lon2, lat2) -> float:
@@ -100,42 +173,38 @@ def dist_m(lon1, lat1, lon2, lat2) -> float:
     return math.hypot((lon2 - lon1) * k, lat2 - lat1) * math.pi / 180 * R
 
 
+def tile_xy(lon, lat, z):
+    """A point's position (also arrays) in tiles of zoom z: the tile is the integer part."""
+    s = np.sin(np.radians(np.clip(lat, -85, 85)))
+    n = 2 ** z
+    return (np.asarray(lon) + 180) / 360 * n, (0.5 - np.log((1 + s) / (1 - s)) / (4 * math.pi)) * n
+
+
 def read_relations(pbf: str):
     """The route relations of the activities, and superroutes and route masters over them."""
     routes, parents = {}, {}
-    lifecycle = collections.Counter()
-    values = collections.Counter()
     for r in osmium.FileProcessor(pbf, osmium.osm.RELATION):
         t = r.tags
         kind = t.get('type')
-        for k in ('disused:route', 'abandoned:route', 'was:route', 'proposed:route'):
-            if k in t:
-                lifecycle[k] += 1
-        if kind == 'route':
-            values[t.get('route', '')] += 1
         route = t.get('route') or t.get('route_master')
         if route not in ACTIVITY or kind not in ('route', 'superroute', 'route_master'):
             continue
         rec = {'id': r.id, 'tags': {k: t[k] for k in KEEP if k in t},
                'members': [(m.type, m.ref, m.role) for m in r.members]}
         (routes if kind == 'route' else parents)[r.id] = rec
-    return routes, parents, lifecycle, values
+    return routes, parents
 
 
 class Ways:
-    """The member ways read: their points (lon, lat in 1e-7 degrees), end nodes, tags, length, simplified size."""
+    """The member ways read: their points (lon, lat), end nodes, tags and length."""
 
     def __init__(self):
-        self.pts: dict[int, array.array] = {}
+        self.pts: dict[int, np.ndarray] = {}
         self.ends: dict[int, tuple[int, int]] = {}
         self.tags: dict[int, dict] = {}
         self.length: dict[int, float] = {}
-        self.simple: dict[int, int] = {}
-        self.broken = 0
 
     def read(self, pbf: str, ids: set[int]):
-        # the ways alone first, then only their nodes: a location index of every node in the extract,
-        # filled and looked up for every way before the filter drops it, takes hours for Germany
         refs = array.array('q')
         offsets = [0]
         wids = []
@@ -162,248 +231,575 @@ class Ways:
         found = nid_a[pos] == refs_a
         for i, wid in enumerate(wids):
             s = slice(offsets[i], offsets[i + 1])
-            ok = found[s]
-            xy_i = nxy_a[pos[s][ok]]
-            if not ok.all():
-                self.broken += 1
-            if len(xy_i) < 2:
+            xy = nxy_a[pos[s][found[s]]] / 1e7
+            if len(xy) < 2:
                 del self.ends[wid], self.tags[wid]
                 continue
-            self.pts[wid] = array.array('i', xy_i.ravel().tobytes())
-            xy = xy_i / 1e7
-            self.length[wid] = float(lengths(xy).sum())
-            self.simple[wid] = simplified(xy, SIMPLIFY_M)
-
-    def end_xy(self, wid: int, which: int) -> tuple[float, float]:
-        a = self.pts[wid]
-        i = 0 if which == 0 else len(a) - 2
-        return a[i] / 1e7, a[i + 1] / 1e7
+            self.pts[wid] = xy
+            self.length[wid] = float(cumulative(xy)[-1])
 
 
-def build(rec: dict, ways: Ways) -> dict:
-    """A route from its relation: length of the main line, its parts and largest gap, loop, bbox, mix."""
-    t = rec['tags']
-    main, side, missing = [], [], 0
-    roles = collections.Counter()
-    for typ, ref, role in rec['members']:
-        if typ != 'w':
+def read_pois(pbf: str):
+    """The places along routes and at their starts, from nodes: (lon, lat), and (kind, name, ele) each."""
+    xy, info = [], []
+    for n in osmium.FileProcessor(pbf, osmium.osm.NODE).with_filter(osmium.filter.TagFilter(*POI_TAGS)):
+        t = n.tags
+        kind = next((POI_KIND[v] for k, v in POI_TAGS if t.get(k) == v), None)
+        name = t.get('name')
+        if not kind or (kind == 'peak' and not name):
             continue
-        roles[role or '(none)'] += 1
-        if ref not in ways.pts:
-            missing += 1
-            continue
-        (main if role in MAIN_ROLES else side).append((ref, role))
-    n_ways = sum(roles.values())
-    out = {'id': rec['id'], 'activity': ACTIVITY[t['route']], **t, 'ways': n_ways, 'missing': missing,
-           'roles': dict(roles)}
-    if not main:
-        out['empty'] = True
+        xy.append((n.location.lon, n.location.lat))
+        info.append((kind, name, t.get('ele') if kind == 'peak' else None))
+    return np.array(xy, dtype=np.float64).reshape(-1, 2), info
+
+
+class PoiGrid:
+    """POIs in cells of ~200 m, for what lies near a line."""
+    LAT = 0.002
+    LON = 0.0032
+
+    def __init__(self, xy: np.ndarray):
+        self.cells = collections.defaultdict(list)
+        for i, (lon, lat) in enumerate(xy):
+            self.cells[(int(lon // self.LON), int(lat // self.LAT))].append(i)
+
+    def near(self, lon: float, lat: float, rx: int = 1, ry: int = 1):
+        cx, cy = int(lon // self.LON), int(lat // self.LAT)
+        for dx in range(-rx, rx + 1):
+            for dy in range(-ry, ry + 1):
+                yield from self.cells.get((cx + dx, cy + dy), ())
+
+
+class Terrain:
+    """Elevation from Terrain Tiles (Terrarium PNGs), downloaded into a cache and sampled bilinearly."""
+
+    def __init__(self, cache: str):
+        self.dir = os.path.join(cache, 'terrarium', str(TERRAIN_ZOOM))
+        self.tiles: dict[tuple[int, int], np.ndarray | None] = {}
+
+    def path(self, x: int, y: int) -> str:
+        return os.path.join(self.dir, str(x), f'{y}.png')
+
+    def fetch(self, needed: set[tuple[int, int]]):
+        missing = [t for t in needed if not os.path.exists(self.path(*t))]
+        log(f'  terrain: {len(needed)} tiles, {len(missing)} to download')
+
+        def get(t):
+            p = self.path(*t)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            for attempt in range(5):
+                try:
+                    with urllib.request.urlopen(TERRARIUM.format(z=TERRAIN_ZOOM, x=t[0], y=t[1]), timeout=60) as res:
+                        data = res.read()
+                    with open(p + '.part', 'wb') as fh:
+                        fh.write(data)
+                    os.replace(p + '.part', p)
+                    return
+                except OSError as e:
+                    if getattr(e, 'code', None) in (403, 404):
+                        open(p, 'wb').close()  # no tile there: an empty file, read as sea level
+                        return
+                    if attempt == 4:
+                        raise
+                    time.sleep(2 * (attempt + 1))
+
+        with cf.ThreadPoolExecutor(16) as pool:
+            for i, _ in enumerate(pool.map(get, missing)):
+                if i and i % 1000 == 0:
+                    log(f'    {i} downloaded')
+
+    def tile(self, x: int, y: int) -> np.ndarray | None:
+        if (x, y) not in self.tiles:
+            if len(self.tiles) > 3000:
+                self.tiles.clear()
+            p = self.path(x, y)
+            if not os.path.getsize(p):
+                self.tiles[(x, y)] = None
+            else:
+                rgb = np.asarray(Image.open(p).convert('RGB'), dtype=np.float32)
+                self.tiles[(x, y)] = rgb[:, :, 0] * 256 + rgb[:, :, 1] + rgb[:, :, 2] / 256 - 32768
+        return self.tiles[(x, y)]
+
+    def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        fx, fy = tile_xy(lon, lat, TERRAIN_ZOOM)
+        out = np.zeros(len(lon), dtype=np.float32)
+        tx, ty = np.floor(fx).astype(int), np.floor(fy).astype(int)
+        for key in set(zip(tx.tolist(), ty.tolist())):
+            sel = (tx == key[0]) & (ty == key[1])
+            h = self.tile(*key)
+            if h is None:
+                continue
+            # pixel centres; at a tile's edge its last pixels (the neighbour isn't read for that)
+            px = np.clip((fx[sel] - key[0]) * 256 - 0.5, 0, 254.999)
+            py = np.clip((fy[sel] - key[1]) * 256 - 0.5, 0, 254.999)
+            x0, y0 = px.astype(int), py.astype(int)
+            ax, ay = px - x0, py - y0
+            out[sel] = (h[y0, x0] * (1 - ax) * (1 - ay) + h[y0, x0 + 1] * ax * (1 - ay)
+                        + h[y0 + 1, x0] * (1 - ax) * ay + h[y0 + 1, x0 + 1] * ax * ay)
         return out
-    # length: ways without a direction once, forward and backward ones as two branches of one line
-    both = sum(ways.length[w] for w, r in main if r not in ('forward', 'backward'))
-    directed = sum(ways.length[w] for w, r in main if r in ('forward', 'backward'))
-    out['length_m'] = round(both + directed / 2)
-    out['side_m'] = round(sum(ways.length[w] for w, _ in side))
-    out['directed_share'] = round(directed / (both + directed), 3) if both + directed else 0
-    # parts: the main ways joined where they share an end node, whatever their order in the relation
-    parent = {}
 
-    def find(x):
-        while parent.setdefault(x, x) != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
 
-    degree = collections.Counter()
-    for w, _ in main:
+def chains(ws: list[int], ways: Ways) -> list[np.ndarray]:
+    """Member ways joined into lines where they share an end node: in their order in the relation where
+    that works, then whatever pieces still meet."""
+    segs: list[dict] = []
+    for w in ws:
         a, b = ways.ends[w]
-        parent[find(a)] = find(b)
-        degree[a] += 1
-        degree[b] += 1
-    comps = collections.defaultdict(list)
-    for w, _ in main:
-        comps[find(ways.ends[w][0])].append(w)
-    out['parts'] = len(comps)
-    # the largest gap: for each part, how far its loose ends are from the nearest other part's
-    if len(comps) > 1:
-        loose = {}
-        for c, ws in comps.items():
-            pts = []
-            for w in ws:
-                for i, node in enumerate(ways.ends[w]):
-                    if degree[node] == 1:
-                        pts.append(ways.end_xy(w, i))
-            loose[c] = pts or [ways.end_xy(ws[0], 0)]
-        cs = list(loose)
-        if len(cs) <= 200:
-            gaps = []
-            for c in cs:
-                best = min((dist_m(*p, *q) for d in cs if d != c for q in loose[d] for p in loose[c]), default=0)
-                gaps.append(best)
-            out['max_gap_m'] = round(max(gaps))
+        s = segs[-1] if segs else None
+        if s and len(s['ways']) == 1 and s['start'] in (a, b) and s['end'] not in (a, b):
+            # the first way of a piece may run the other way
+            s['ways'][0] = (s['ways'][0][0], not s['ways'][0][1])
+            s['start'], s['end'] = s['end'], s['start']
+        if s and s['end'] == a:
+            s['ways'].append((w, False))
+            s['end'] = b
+        elif s and s['end'] == b:
+            s['ways'].append((w, True))
+            s['end'] = a
         else:
-            out['max_gap_m'] = None
-    odd = sum(1 for d in degree.values() if d % 2)
-    out['closed'] = out['parts'] == 1 and odd == 0
-    # bbox and the simplified size
-    xs, ys = [], []
-    points = 0
-    for w, _ in main + side:
-        a = ways.pts[w]
-        xs += a[0::2]
-        ys += a[1::2]
-        points += ways.simple[w]
-    out['bbox'] = [min(xs) / 1e7, min(ys) / 1e7, max(xs) / 1e7, max(ys) / 1e7]
-    out['points'] = points
-    # surface and difficulty, by length
-    mix = collections.Counter()
-    sac = -1
-    mtb = -1
-    for w, _ in main:
-        wt = ways.tags[w]
-        s = wt.get('surface')
-        if s in PAVED or (not s and wt.get('tracktype') == 'grade1'):
-            mix['paved'] += ways.length[w]
-        elif s in UNPAVED or (not s and wt.get('tracktype')):
-            mix['unpaved'] += ways.length[w]
-        elif s:
-            mix['other'] += ways.length[w]
-        else:
-            mix['unknown'] += ways.length[w]
-        if wt.get('sac_scale') in SAC:
-            sac = max(sac, SAC.index(wt['sac_scale']))
-        try:
-            mtb = max(mtb, int(wt.get('mtb:scale', '-1')[:1]))
-        except ValueError:
-            pass
-    total = sum(mix.values()) or 1
-    out['surface'] = {k: round(v / total, 3) for k, v in mix.items()}
-    if sac >= 0:
-        out['sac_max'] = SAC[sac]
-    if mtb >= 0:
-        out['mtb_max'] = mtb
-    # simplified main-line points for the near-place check, not written
-    out['_near'] = [(ways.pts[w][i] / 1e7, ways.pts[w][i + 1] / 1e7) for w, _ in main
-                    for i in range(0, len(ways.pts[w]), max(2, len(ways.pts[w]) // 8 * 2))]
-    return out
+            segs.append({'ways': [(w, False)], 'start': a, 'end': b})
+
+    def flip(s):
+        return {'ways': [(w, not r) for w, r in reversed(s['ways'])], 'start': s['end'], 'end': s['start']}
+
+    merged = True
+    while merged and 1 < len(segs) <= 300:
+        merged = False
+        for i in range(len(segs)):
+            for j in range(len(segs)):
+                s, t = segs[i], segs[j]
+                if i == j or s['start'] == s['end'] or t['start'] == t['end']:
+                    continue
+                if s['end'] == t['end']:
+                    t = flip(t)
+                elif s['start'] == t['start']:
+                    s = flip(s)
+                elif s['start'] == t['end']:
+                    s, t = t, s
+                if s['end'] == t['start']:
+                    segs[i] = {'ways': s['ways'] + t['ways'], 'start': s['start'], 'end': t['end']}
+                    del segs[j]
+                    merged = True
+                    break
+            if merged:
+                break
+    lines = []
+    for s in segs:
+        parts = [ways.pts[w][::-1] if r else ways.pts[w] for w, r in s['ways']]
+        lines.append(np.vstack([parts[0]] + [p[1:] for p in parts[1:]]))
+    return lines
 
 
-def bucket(x: float, edges: list[float]) -> str:
-    for e in edges:
-        if x < e:
-            return f'<{e:g}'
-    return f'>={edges[-1]:g}'
+def largest_gap(lines: list[np.ndarray]) -> float:
+    """How far a piece is from the others, at most: from the nearer of its ends to any point of another
+    piece (a branch meets the line in its middle, not at an end)."""
+    if len(lines) < 2:
+        return 0.0
+    if len(lines) > 200:
+        return float('inf')
+    gap = 0.0
+    for i, l in enumerate(lines):
+        others = np.vstack([o for j, o in enumerate(lines) if j != i])
+        e = np.array([l[0], l[-1]])
+        k = math.cos(math.radians(float(e[0, 1])))
+        d = np.hypot((others[None, :, 0] - e[:, None, 0]) * k, others[None, :, 1] - e[:, None, 1]).min() * math.pi / 180 * R
+        gap = max(gap, float(d))
+    return gap
+
+
+def listed(rec: dict) -> bool:
+    """Whether a route can be listed, from its tags alone (ROUTES.md, "What to leave out")."""
+    t = rec['tags']
+    if t.get('state') == 'proposed' or t.get('network:type') == 'node_network':
+        return False
+    return bool(t.get('name') or t.get('ref'))
+
+
+def ascent(e: np.ndarray) -> tuple[int, int]:
+    """Climb and descent (m) of a smoothed profile, counted past the hysteresis so noise doesn't add up."""
+    up = down = 0.0
+    ref = float(e[0]) if len(e) else 0.0
+    for v in e.tolist():
+        if v > ref + HYSTERESIS_M:
+            up += v - ref
+            ref = v
+        elif v < ref - HYSTERESIS_M:
+            down += ref - v
+            ref = v
+    return round(up), round(down)
+
+
+def difficulty(activity: str, km: float, up: int, sac: int, mtb: int, unpaved: float) -> str:
+    """easy, moderate or hard: hiking by sac_scale and climb, MTB by mtb:scale, cycling by climb and
+    surface, the others by length (rules of thumb, ROUTES.md)."""
+    per_km = up / km if km else 0
+    if activity == 'hiking':
+        if sac >= 2 or per_km > 50 or km > 25 or up > 1000:
+            return 'hard'
+        if sac == 1 or per_km > 25 or km > 12 or up > 400:
+            return 'moderate'
+        return 'easy'
+    if activity == 'mtb':
+        if mtb >= 3 or per_km > 30 or up > 1200:
+            return 'hard'
+        if mtb == 2 or per_km > 15 or km > 40:
+            return 'moderate'
+        return 'easy'
+    if activity == 'cycling':
+        if per_km > 15 or km > 100 or up > 1500:
+            return 'hard'
+        if per_km > 8 or km > 50 or unpaved > 0.5:
+            return 'moderate'
+        return 'easy'
+    if activity == 'running':
+        return 'hard' if km > 15 else 'moderate' if km > 8 else 'easy'
+    return 'hard' if km > 40 else 'moderate' if km > 15 else 'easy'
+
+
+def minutes(activity: str, km: float, up: int, down: int) -> int | None:
+    """Estimated time: hiking by DIN 33466 (4 km/h, 300 m up and 500 m down an hour, the longer of the
+    two plus half the shorter), the others at a touring speed with the climb added. Running: none (the
+    client applies the runner's pace)."""
+    if activity == 'hiking':
+        h, v = km / 4, up / 300 + down / 500
+        return round((max(h, v) + min(h, v) / 2) * 60)
+    speed, climb = {'cycling': (16, 600), 'mtb': (12, 400), 'horse': (7, 400), 'skating': (15, 400),
+                    'winter': (8, 300)}.get(activity, (0, 0))
+    return round((km / speed + up / climb) * 60) if speed else None
+
+
+def symbol(t: dict) -> dict | None:
+    """The trail symbol as osmc:symbol has it (waycolor:background:foreground:text:textcolor), or the colour."""
+    s = t.get('osmc:symbol')
+    if s:
+        parts = s.split(':')
+        out = {'way': parts[0]}
+        for i, k in enumerate(('bg', 'fg', 'text', 'textColor'), 1):
+            if len(parts) > i and parts[i]:
+                out[k] = parts[i]
+        return out
+    return {'way': t['colour']} if t.get('colour') else None
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--pbf', required=True)
-    ap.add_argument('--out', default='out')
+    ap.add_argument('--out', default='out', help='writes <out>/routes/ (../public/data for the dev server)')
+    ap.add_argument('--cache', default='cache', help='terrain tiles are kept here')
+    ap.add_argument('--report', default='out', help='routes-places.txt and routes-dropped.tsv go here')
     args = ap.parse_args()
-    out = os.path.join(args.out, 'routes-spike')
-    os.makedirs(out, exist_ok=True)
+    os.makedirs(args.report, exist_ok=True)
     t0 = time.time()
 
+    reader = osmium.io.Reader(args.pbf, osmium.osm.osm_entity_bits.NOTHING)
+    extract_date = reader.header().get('osmosis_replication_timestamp') or ''
+    reader.close()
+
     log('pass 1: relations')
-    routes, parents, lifecycle, values = read_relations(args.pbf)
-    t1 = time.time()
-    ids = {ref for r in routes.values() for typ, ref, _ in r['members'] if typ == 'w'}
-    log(f'{len(routes)} routes, {len(parents)} superroutes/route masters, {len(ids)} member ways, {t1 - t0:.0f} s')
+    routes, parents = read_relations(args.pbf)
+    take = {i: r for i, r in routes.items() if listed(r)}
+    # a route made of routes (its stages as members, not ways): their ways, in order
+    def expand(members, seen):
+        for typ, ref, role in members:
+            if typ == 'r' and ref in routes and ref not in seen:
+                seen.add(ref)
+                yield from expand(routes[ref]['members'], seen)
+            elif typ == 'w':
+                yield typ, ref, role
+    for r in take.values():
+        if any(typ == 'r' and ref in routes for typ, ref, _ in r['members']):
+            r['members'] = list(expand(r['members'], {r['id']}))
+    ids = {ref for r in take.values() for typ, ref, _ in r['members'] if typ == 'w'}
+    log(f'  {len(routes)} routes ({len(take)} named and not node-network links), {len(parents)} superroutes, {len(ids)} member ways')
 
     log('pass 2: member ways with their nodes')
     ways = Ways()
     ways.read(args.pbf, ids)
-    t2 = time.time()
-    log(f'{len(ways.pts)} ways read ({len(ids) - len(ways.pts)} not in the extract, {ways.broken} with nodes missing), '
-        f'{t2 - t1:.0f} s, peak {rss_mb():.0f} MB')
+    log(f'  peak {rss_mb():.0f} MB')
 
-    log('building routes')
-    built = [build(r, ways) for r in routes.values()]
-    t3 = time.time()
+    log('pass 3: places along the way')
+    poi_xy, poi_info = read_pois(args.pbf)
+    pois = PoiGrid(poi_xy)
+    log(f'  {len(poi_info)} places')
 
-    # superroutes: which routes have a parent, and how deep the hierarchies go
-    child_of = collections.defaultdict(list)
+    # the parents: a route is "part of" the topmost one
+    parent_of = {}
     for p in parents.values():
         for typ, ref, _ in p['members']:
             if typ == 'r':
-                child_of[ref].append(p['id'])
-    by_id = {b['id']: b for b in built}
+                parent_of.setdefault(ref, p['id'])
 
-    def depth(rid, seen=()):
-        return 1 + max((depth(p, seen + (rid,)) for p in child_of.get(rid, []) if p not in seen), default=0)
+    def top(rid):
+        seen = set()
+        while rid in parent_of and rid not in seen:
+            seen.add(rid)
+            rid = parent_of[rid]
+        return rid
 
-    # report
-    rep = {'pbf': os.path.basename(args.pbf), 'pbf_bytes': os.path.getsize(args.pbf),
-           'seconds': {'relations': round(t1 - t0), 'ways_and_nodes': round(t2 - t1), 'build': round(t3 - t2)},
-           'peak_rss_mb': round(rss_mb()), 'route_values': dict(values.most_common()), 'lifecycle': dict(lifecycle),
-           'member_ways': len(ids), 'ways_read': len(ways.pts), 'ways_with_missing_nodes': ways.broken}
-    act = {}
-    for a in sorted(set(ACTIVITY.values())):
-        rs = [b for b in built if b['activity'] == a]
-        ok = [b for b in rs if not b.get('empty')]
-        proposed = [b for b in rs if b.get('state') == 'proposed']
-        km = sum(b['length_m'] for b in ok) / 1000
-        act[a] = {
-            'relations': len(rs), 'empty': len(rs) - len(ok), 'proposed': len(proposed),
-            'main_km': round(km), 'side_km': round(sum(b['side_m'] for b in ok) / 1000),
-            'named': sum(1 for b in ok if b.get('name')), 'ref_only': sum(1 for b in ok if b.get('ref') and not b.get('name')),
-            'osmc_symbol': sum(1 for b in ok if b.get('osmc:symbol')), 'colour': sum(1 for b in ok if b.get('colour')),
-            'description': sum(1 for b in ok if b.get('description')), 'wikidata': sum(1 for b in ok if b.get('wikidata')),
-            'roundtrip_tag': collections.Counter(b.get('roundtrip', '-') for b in ok),
-            'closed_geometry': sum(1 for b in ok if b['closed']),
-            'network': collections.Counter(b.get('network', '-') for b in ok).most_common(12),
-            'length_km': collections.Counter(bucket(b['length_m'] / 1000, [0.5, 2, 5, 10, 20, 50, 100, 300]) for b in ok),
-            'parts': collections.Counter(bucket(b['parts'], [2, 3, 6, 21]) for b in ok),
-            'gap_m': collections.Counter(bucket(b['max_gap_m'], [10, 50, 200, 1000, 5000]) for b in ok if b.get('max_gap_m') is not None),
-            'with_missing_ways': sum(1 for b in ok if b['missing']),
-            'with_directed_roles': sum(1 for b in ok if b['directed_share'] > 0),
-            'with_side_roles': sum(1 for b in ok if b['side_m'] > 0),
-            'in_superroute': sum(1 for b in ok if b['id'] in child_of),
-            'sac_max': collections.Counter(b['sac_max'] for b in ok if b.get('sac_max')),
-            'mtb_max': collections.Counter(b['mtb_max'] for b in ok if 'mtb_max' in b),
-            'surface_known_share': round(sum((1 - b['surface'].get('unknown', 0)) * b['length_m'] for b in ok) / max(1, km * 1000), 3),
-            'points_simplified': sum(b['points'] for b in ok),
+    log('building routes')
+    built = []
+    dropped = collections.Counter()
+    # what's left out and why (routes-dropped.tsv), to look over
+    rejected = []
+    for rec in take.values():
+        t = rec['tags']
+        main_ws, back_ws, side_ws, missing = [], [], [], 0
+        for typ, ref, role in rec['members']:
+            if typ != 'w':
+                continue
+            if ref not in ways.pts:
+                missing += 1
+                continue
+            (main_ws if role in MAIN_ROLES else back_ws if role == 'backward' else side_ws).append(ref)
+        name = t.get('name') or t['ref']
+        if not main_ws:
+            dropped['empty'] += 1
+            rejected.append((rec['id'], 'empty', name, 0, 0))
+            continue
+        length = sum(ways.length[w] for w in main_ws) + sum(ways.length[w] for w in back_ws) / 2
+        if length < MIN_LENGTH_M:
+            dropped['short'] += 1
+            rejected.append((rec['id'], 'short', name, length, 0))
+            continue
+        lines = chains(main_ws, ways)
+        closed = len(lines) == 1 and bool(np.allclose(lines[0][0], lines[0][-1]))
+        if length < SEGMENT_M and SEGMENT_NAME.match(name) and not closed and t.get('roundtrip') != 'yes':
+            dropped['segment'] += 1
+            rejected.append((rec['id'], 'segment', name, length, 0))
+            continue
+        if NETWORK_NAME.search(name) or len(lines) > MAX_PIECES:
+            dropped['network'] += 1
+            rejected.append((rec['id'], 'network', name, length, 0))
+            continue
+        gap = largest_gap(lines)
+        if gap > max(MAX_GAP_M, MAX_GAP_SHARE * length):
+            dropped['gap'] += 1
+            rejected.append((rec['id'], 'gap', name, length, gap))
+            continue
+        # longest piece first: the line starts there
+        lines.sort(key=len, reverse=True) if len(lines) > 1 else None
+        built.append({'rec': rec, 'lines': lines, 'back': [ways.pts[w] for w in back_ws], 'side': [ways.pts[w] for w in side_ws],
+                      'main_ws': main_ws, 'length': length, 'loop': closed or t.get('roundtrip') == 'yes', 'continues': missing > 0})
+    log(f'  {len(built)} routes; left out: {dict(dropped)}')
+    with open(os.path.join(args.report, 'routes-dropped.tsv'), 'w') as fh:
+        fh.write('id\treason\tname\tlength_m\tgap_m\n')
+        for rid, why, rname, l, g in sorted(rejected, key=lambda e: (e[1], -e[3])):
+            fh.write(f'{rid}\t{why}\t{rname}\t{round(l)}\t{round(g) if g != float("inf") else "many"}\n')
+
+    log('elevation')
+    terrain = Terrain(args.cache)
+    needed = set()
+    for b in built:
+        b['samples'] = []
+        for line in b['lines']:
+            d = cumulative(line)
+            at = np.arange(0, d[-1] + SAMPLE_M / 2, SAMPLE_M) if d[-1] > 0 else np.array([0.0])
+            lon, lat = np.interp(at, d, line[:, 0]), np.interp(at, d, line[:, 1])
+            b['samples'].append((at, lon, lat))
+            fx, fy = tile_xy(lon, lat, TERRAIN_ZOOM)
+            needed.update(zip(np.floor(fx).astype(int).tolist(), np.floor(fy).astype(int).tolist()))
+    terrain.fetch(needed)
+    # in the order of their first terrain tile, so the tiles decoded in memory are used again
+    first = lambda b: tuple(np.floor(tile_xy(*b['lines'][0][0], TERRAIN_ZOOM)).astype(int).tolist())
+    for n, b in enumerate(sorted(built, key=first)):
+        profile, offset = [], 0.0
+        up = down = 0
+        hi, lo = -1e9, 1e9
+        step = max(1, PROFILE_M // SAMPLE_M)
+        for at, lon, lat in b['samples']:
+            e = terrain.sample(lon, lat)
+            if len(e) >= SMOOTH:
+                e = np.convolve(np.pad(e, SMOOTH // 2, mode='edge'), np.ones(SMOOTH) / SMOOTH, mode='valid')
+            u, d = ascent(e)
+            up, down = up + u, down + d
+            hi, lo = max(hi, float(e.max())), min(lo, float(e.min()))
+            profile.append({'from': round(offset), 'ele': np.round(e[::step]).astype(int).tolist()})
+            offset += float(at[-1])
+        b.update(up=up, down=down, high=round(hi), low=round(lo), profile=profile)
+        if n and n % 10000 == 0:
+            log(f'  {n} routes')
+    log(f'  peak {rss_mb():.0f} MB')
+
+    log('surfaces, difficulty, along the way')
+    for b in built:
+        t = b['rec']['tags']
+        activity = ACTIVITY[t['route']]
+        mix, kinds = collections.Counter(), collections.Counter()
+        sac = mtb = -1
+        for w in b['main_ws']:
+            wt, l = ways.tags[w], ways.length[w]
+            s = wt.get('surface')
+            if s in PAVED or (not s and wt.get('tracktype') == 'grade1'):
+                mix['paved'] += l
+            elif s in UNPAVED or (not s and wt.get('tracktype')):
+                mix['unpaved'] += l
+            else:
+                mix['unknown'] += l
+            kinds[WAY_TYPE.get(wt.get('highway', ''), 'other')] += l
+            # the hardest grade over at least 100 m (a single steep step isn't the route)
+            if wt.get('sac_scale') in SAC and l >= 100:
+                sac = max(sac, SAC.index(wt['sac_scale']))
+            try:
+                mtb = max(mtb, int(wt.get('mtb:scale', '-1')[:1]))
+            except ValueError:
+                pass
+        total = sum(mix.values()) or 1
+        b['surface'] = {k: round(v / total, 2) for k, v in mix.items() if v / total >= 0.01}
+        b['ways'] = {k: round(v / total, 2) for k, v in kinds.most_common() if v / total >= 0.01}
+        km = b['length'] / 1000
+        b['activity'] = activity
+        b['difficulty'] = difficulty(activity, km, b['up'], sac, mtb, b['surface'].get('unpaved', 0))
+        b['minutes'] = minutes(activity, km, b['up'], b['down'])
+        if sac >= 0:
+            b['sac'] = SAC[sac]
+        if mtb >= 0:
+            b['mtb'] = mtb
+        # along the way: the places within ALONG_M of every other sample (50 m), by distance from the start
+        along, seen, offset = [], set(), 0.0
+        for at, lon, lat in b['samples']:
+            for j in range(0, len(at), 2):
+                for p in pois.near(lon[j], lat[j]):
+                    if p in seen or poi_info[p][0] not in ALONG:
+                        continue
+                    if dist_m(lon[j], lat[j], *poi_xy[p]) <= ALONG_M:
+                        seen.add(p)
+                        kind, pname, ele = poi_info[p]
+                        along.append({'kind': kind, 'at': round(offset + float(at[j])), **({'name': pname} if pname else {}),
+                                      **({'ele': ele} if ele else {}), 'pos': encode(poi_xy[p][None])})
+            offset += float(at[-1])
+        along.sort(key=lambda a: a['at'])
+        if len(along) > ALONG_MAX:
+            # too many: the named ones first, each kept set spread evenly along the whole route
+            def spread(xs, n):
+                return xs if len(xs) <= n else [xs[round(i * (len(xs) - 1) / (n - 1))] for i in range(n)] if n > 1 else xs[:n]
+            named = [a for a in along if a.get('name')]
+            unnamed = [a for a in along if not a.get('name')]
+            along = sorted(spread(named, ALONG_MAX) + spread(unnamed, max(0, ALONG_MAX - len(named))), key=lambda a: a['at'])
+        b['along'] = along
+        # getting there: the nearest station, bus stop and parking at the start (and the end of an A → B route)
+        ends = [b['lines'][0][0]] + ([] if b['loop'] else [b['lines'][0][-1]])
+        b['there'] = []
+        for end, (elon, elat) in enumerate(ends):
+            best = {}
+            for p in pois.near(elon, elat, 3, 5):
+                kind = poi_info[p][0]
+                if kind in GETTING_THERE:
+                    d = dist_m(elon, elat, *poi_xy[p])
+                    if d <= GETTING_THERE[kind] and (kind not in best or d < best[kind][0]):
+                        best[kind] = (d, p)
+            for kind, (d, p) in best.items():
+                b['there'].append({'kind': kind, 'end': end, 'dist': round(d), **({'name': poi_info[p][1]} if poi_info[p][1] else {}),
+                                   'pos': encode(poi_xy[p][None])})
+
+    log('writing')
+    build = time.strftime('%Y%m%d%H%M', time.gmtime())
+    root = os.path.join(args.out, 'routes')
+    os.makedirs(os.path.join(root, build, 'cell'), exist_ok=True)
+    os.makedirs(os.path.join(root, build, 'detail'), exist_ok=True)
+    shards = [io.BytesIO() for _ in range(DETAIL_SHARDS)]
+    cells = collections.defaultdict(list)
+    counts = collections.Counter()
+    for b in built:
+        rec, t = b['rec'], b['rec']['tags']
+        rid = rec['id']
+        # the card's preview: the whole route in at most PREVIEW_POINTS points, pieces too small to see dropped
+        tol = 50.0
+        preview = [simplify(l, tol) for l in b['lines']]
+        while sum(len(p) for p in preview) > PREVIEW_POINTS and tol < 1e6:
+            tol *= 1.6
+            preview = [p for p in (simplify(l, tol) for l in b['lines']) if cumulative(p)[-1] > tol]
+        detail = {
+            'id': rid, 'lines': [encode(simplify(l, DETAIL_M)) for l in b['lines']],
+            'back': [encode(simplify(l, DETAIL_M)) for l in b['back']], 'side': [encode(simplify(l, DETAIL_M)) for l in b['side']],
+            'profileStep': PROFILE_M, 'profile': b['profile'], 'surface': b['surface'], 'ways': b['ways'],
+            'along': b['along'], 'there': b['there'],
+            **{k.replace(':', '_'): t[k] for k in ('name:de', 'name:en', 'from', 'to', 'operator', 'website', 'wikidata', 'wikipedia',
+                                                    'description', 'description:de', 'description:en', 'distance') if k in t},
         }
-    rep['activities'] = act
-    rep['roles'] = collections.Counter(r for b in built for r, n in b['roles'].items() for _ in range(n)).most_common(20)
-    rep['parents'] = {'count': len(parents), 'by_type': collections.Counter(p['tags'].get('type') for p in parents.values()),
-                      'routes_with_parent': sum(1 for b in built if b['id'] in child_of),
-                      'max_depth': max((depth(b['id']) for b in built if b['id'] in child_of), default=0)}
-    pts = sum(b.get('points', 0) for b in built)
-    rep['size'] = {'points_simplified_5m': pts, 'geometry_mb_at_4b_per_point': round(pts * 4 / 1e6, 1),
-                   'note': 'main and side lines; ways shared by several routes counted once per route'}
-    with open(os.path.join(out, 'report.json'), 'w') as fh:
-        json.dump(rep, fh, ensure_ascii=False, indent=1, default=dict)
-    with open(os.path.join(out, 'routes.jsonl'), 'w') as fh:
-        for b in built:
-            fh.write(json.dumps({k: v for k, v in b.items() if k != '_near'}, ensure_ascii=False) + '\n')
+        blob = gzip.compress(json.dumps(detail, ensure_ascii=False, separators=(',', ':')).encode(), 9)
+        shard = rid % DETAIL_SHARDS
+        offset = shards[shard].tell()
+        shards[shard].write(blob)
+        lons = np.concatenate([l[:, 0] for l in b['lines']])
+        lats = np.concatenate([l[:, 1] for l in b['lines']])
+        top_id = top(rid)
+        part_of = parents[top_id]['tags'].get('name') if top_id != rid and top_id in parents else None
+        sym = symbol(t)
+        summary = {
+            'id': rid, 'activity': b['activity'], 'route': t['route'], 'name': t.get('name') or t['ref'],
+            **({'ref': t['ref']} if t.get('ref') and t.get('name') else {}),
+            **({'network': t['network']} if t.get('network') else {}), **({'symbol': sym} if sym else {}),
+            'length': round(b['length']), 'up': b['up'], 'down': b['down'], 'high': b['high'], 'low': b['low'],
+            'loop': b['loop'], 'parts': len(b['lines']), **({'continues': True} if b['continues'] else {}),
+            'difficulty': b['difficulty'], **({'minutes': b['minutes']} if b['minutes'] is not None else {}),
+            **({'sac': b['sac']} if 'sac' in b else {}), **({'mtb': b['mtb']} if 'mtb' in b else {}),
+            'surface': b['surface'], **({'partOf': part_of} if part_of else {}),
+            'bbox': [round(float(lons.min()), 5), round(float(lats.min()), 5), round(float(lons.max()), 5), round(float(lats.max()), 5)],
+            'start': encode(b['lines'][0][:1]), 'preview': [encode(p) for p in preview], 'detail': [shard, offset, len(blob)],
+        }
+        counts[b['activity']] += 1
+        b['bbox'] = summary['bbox']
+        # the cells it touches (from its samples, every 25 m), and its line within each
+        touched = set()
+        for _, lon, lat in b['samples']:
+            fx, fy = tile_xy(lon, lat, CELL_ZOOM)
+            touched.update(zip(np.floor(fx).astype(int).tolist(), np.floor(fy).astype(int).tolist()))
+        map_lines = [(l, *tile_xy(l[:, 0], l[:, 1], CELL_ZOOM)) for l in (simplify(l, MAP_M) for l in b['lines'] + b['back'])]
+        for cx, cy in touched:
+            pieces = []
+            for l, fx, fy in map_lines:
+                idx = np.flatnonzero((fx >= cx - 0.02) & (fx < cx + 1.02) & (fy >= cy - 0.02) & (fy < cy + 1.02))
+                if not len(idx):
+                    continue
+                # each run of points inside, with one more on either side so the line reaches the edge
+                for run in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1):
+                    a, z = max(0, run[0] - 1), min(len(l), run[-1] + 2)
+                    if z - a > 1:
+                        pieces.append(encode(l[a:z]))
+            if pieces:
+                cells[(cx, cy)].append({**summary, 'line': pieces})
+    for n, buf in enumerate(shards):
+        with open(os.path.join(root, build, 'detail', f'{n}.bin'), 'wb') as fh:
+            fh.write(buf.getvalue())
+    for (cx, cy), rs in cells.items():
+        with open(os.path.join(root, build, 'cell', f'{cx}-{cy}.json'), 'w') as fh:
+            json.dump({'routes': rs}, fh, ensure_ascii=False, separators=(',', ':'))
+    index = {'build': build, 'extract': os.path.basename(args.pbf), 'extractDate': extract_date, 'cellZoom': CELL_ZOOM,
+             'detailShards': DETAIL_SHARDS, 'cells': sorted(f'{x}/{y}' for x, y in cells), 'counts': dict(counts),
+             'attribution': '© OpenStreetMap contributors (ODbL); elevation: AWS Terrain Tiles'}
+    with open(os.path.join(root, 'index.json'), 'w') as fh:
+        json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
+        fh.write('\n')
+    for name in os.listdir(root):
+        if name not in (build, 'index.json'):
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+    size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(os.path.join(root, build)) for f in fs)
+    log(f'  {len(built)} routes {dict(counts)}, {len(cells)} cells, {size / 2 ** 20:.0f} MB in {root}/{build}')
 
     # the test places: the routes passing within NEAR_M, per activity, nearest first
-    lines = []
-    for name, lat, lon in TEST_PLACES:
+    out = []
+    for pname, lat, lon in TEST_PLACES:
         dlat = NEAR_M / R * 180 / math.pi
         dlon = dlat / math.cos(math.radians(lat))
         near = collections.defaultdict(list)
         for b in built:
-            if b.get('empty') or b.get('state') == 'proposed':
-                continue
             x0, y0, x1, y1 = b['bbox']
             if x1 < lon - dlon or x0 > lon + dlon or y1 < lat - dlat or y0 > lat + dlat:
                 continue
-            d = min(dist_m(lon, lat, x, y) for x, y in b['_near'])
+            d = min(float(np.min(np.hypot((lo - lon) * math.cos(math.radians(lat)), la - lat))) for _, lo, la in b['samples']) * math.pi / 180 * R
             if d <= NEAR_M:
                 near[b['activity']].append((d, b))
-        lines.append(f'== {name}: ' + ', '.join(f'{a} {len(v)}' for a, v in sorted(near.items())))
+        out.append(f'== {pname}: ' + ', '.join(f'{a} {len(v)}' for a, v in sorted(near.items())))
         for a, v in sorted(near.items()):
-            lines.append(f'  -- {a}')
+            out.append(f'  -- {a}')
             for d, b in sorted(v, key=lambda e: e[0]):
-                label = b.get('name') or b.get('ref') or ' – '.join(filter(None, [b.get('from'), b.get('to')])) or f"r{b['id']}"
-                lines.append(f"    {d / 1000:4.1f} km  {label[:60]:60}  {b['length_m'] / 1000:6.1f} km  "
-                             f"{b.get('network', '-'):4} parts {b['parts']:<3} {'loop' if b['closed'] else '    '} "
-                             f"{'super' if b['id'] in child_of else ''}")
-    with open(os.path.join(out, 'places.txt'), 'w') as fh:
-        fh.write('\n'.join(lines) + '\n')
-    log(f'done in {time.time() - t0:.0f} s, peak {rss_mb():.0f} MB; {out}/')
+                t = b['rec']['tags']
+                out.append(f"    {d / 1000:4.1f} km  {(t.get('name') or t['ref'])[:48]:48} {b['length'] / 1000:6.1f} km  ↑{b['up']:<5} "
+                           f"{b['difficulty']:8} {str(b['minutes']) + ' min' if b['minutes'] else '':9} {'loop' if b['loop'] else 'A→B '} "
+                           f"along {len(b['along']):<3} there {','.join(sorted({x['kind'] for x in b['there']}))}")
+    with open(os.path.join(args.report, 'routes-places.txt'), 'w') as fh:
+        fh.write('\n'.join(out) + '\n')
+    log(f'done in {time.time() - t0:.0f} s, peak {rss_mb():.0f} MB')
 
 
 if __name__ == '__main__':
