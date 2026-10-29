@@ -390,6 +390,31 @@ def chains(ws: list[int], ways: Ways) -> list[np.ndarray]:
     return lines
 
 
+def in_order(lines: list[np.ndarray]) -> list[np.ndarray]:
+    """The pieces of a line in the order they're followed: from the loose end farthest from the other
+    pieces, each next the nearest piece left, turned to start at its nearer end."""
+    if len(lines) < 2:
+        return lines
+    flat = lambda l, k: (l[:, 0] * k, l[:, 1])
+    k = math.cos(math.radians(float(lines[0][0, 1])))
+
+    def gap(p, others):
+        return min(float(np.min(np.hypot(o[:, 0] * k - p[0] * k, o[:, 1] - p[1]))) for o in others)
+
+    # the start: of all pieces' ends, the one farthest from every other piece
+    best = max(((i, e) for i in range(len(lines)) for e in (0, -1)),
+               key=lambda ie: gap(lines[ie[0]][ie[1]], [l for j, l in enumerate(lines) if j != ie[0]]))
+    first = lines[best[0]] if best[1] == 0 else lines[best[0]][::-1]
+    out, left = [first], [l for j, l in enumerate(lines) if j != best[0]]
+    while left:
+        end = out[-1][-1]
+        d = [(min(math.hypot((l[0, 0] - end[0]) * k, l[0, 1] - end[1]), math.hypot((l[-1, 0] - end[0]) * k, l[-1, 1] - end[1])), j) for j, l in enumerate(left)]
+        _, j = min(d)
+        l = left.pop(j)
+        out.append(l if math.hypot((l[0, 0] - end[0]) * k, l[0, 1] - end[1]) <= math.hypot((l[-1, 0] - end[0]) * k, l[-1, 1] - end[1]) else l[::-1])
+    return out
+
+
 def largest_gap(lines: list[np.ndarray]) -> float:
     """How far a piece is from the others, at most: from the nearer of its ends to any point of another
     piece (a branch meets the line in its middle, not at an end)."""
@@ -576,8 +601,8 @@ def main():
             dropped['gap'] += 1
             rejected.append((rec['id'], 'gap', name, length, gap))
             continue
-        # longest piece first: the line starts there
-        lines.sort(key=len, reverse=True) if len(lines) > 1 else None
+        # the pieces in the order they're followed
+        lines = in_order(lines)
         built.append({'rec': rec, 'lines': lines, 'back': [ways.pts[w] for w in back_ws], 'side': [ways.pts[w] for w in side_ws],
                       'main_ws': main_ws, 'length': length, 'loop': closed or t.get('roundtrip') == 'yes', 'continues': missing > 0})
     log(f'  {len(built)} routes; left out: {dict(dropped)}')
@@ -677,7 +702,7 @@ def main():
             along = sorted(spread(named, ALONG_MAX) + spread(unnamed, max(0, ALONG_MAX - len(named))), key=lambda a: a['at'])
         b['along'] = along
         # getting there: the nearest station, bus stop and parking at the start (and the end of an A → B route)
-        ends = [b['lines'][0][0]] + ([] if b['loop'] else [b['lines'][0][-1]])
+        ends = [b['lines'][0][0]] + ([] if b['loop'] else [b['lines'][-1][-1]])
         b['there'] = []
         for end, (elon, elat) in enumerate(ends):
             best = {}

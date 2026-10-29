@@ -113,8 +113,8 @@ then each next point's differences, `[lon0, lat0, dlon1, dlat1, …]`.
 | `line` | its lines within the tile (and 2 % around it), simplified to 20 m, for the map |
 
 `<build>/detail/<n>.bin`: gzipped JSON records one after another, one per route (`id % 64`), each read
-with one byte range (`detail` above): `id`; `lines` (the main line's pieces at 5 m, longest first,
-the start at the first piece's first point); `back` (the other branch of one-way sections) and `side`
+with one byte range (`detail` above): `id`; `lines` (the main line's pieces at 5 m, in the order
+they're followed: the start at the first piece's first point, the end at the last one's last); `back` (the other branch of one-way sections) and `side`
 (alternatives, approaches, excursions: one line per way); `profileStep` (100) and `profile` (per
 piece, `{ from, ele }`: its distance from the start and the elevation every `profileStep` m);
 `surface`; `ways` (length shares of `path`, `track`, `cycleway`, `street`, `road`, `other`); `along`
