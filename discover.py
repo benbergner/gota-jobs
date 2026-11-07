@@ -14,6 +14,7 @@ kept. Writes into --report:
   map.png        Germany with the spots coloured by kind
 
   python discover.py --pbf ../.cache/tiles/europe_germany.osm.pbf --report out/discover
+  python discover.py --pbf ... --report out/discover --out ../public/data   # and the site's files (FORMAT.md)
 
 The articles are counted with the Wikidata API; with the Query Service, the items a `wikidata` tag
 points at by mistake are found (no coordinates: a concept; labels unlike the OSM name: often the town).
@@ -33,6 +34,7 @@ import json
 import math
 import os
 import re
+import shutil
 import time
 import urllib.parse
 import urllib.request
@@ -278,6 +280,8 @@ POSE = {'viewpoint': (0, 15, False), 'river': (0, 60, False), 'lake': (0, 25, Fa
         'peak': (400, 10, True), 'castle': (150, 25, True), 'landmark': (180, 40, True), 'waterfall': (50, 5, True),
         'rocks': (120, 10, True), 'bridge': (150, 15, True), 'mill': (100, 15, True)}
 ALT_MAX = 110
+# the site's shards: about this many spots each (src/discover.ts loads one per pick)
+SHARD_SPOTS = 120
 # landscapes named on the card: parks, valleys, ranges (not planning regions or small protection zones)
 PARK = re.compile(r'(?i)naturpark|nationalpark|biosph|nature park|national park|geopark')
 NOT_LAND = re.compile(r'(?i)^(regierungsbezirk|landkreis|kreis|region|planungsregion|metropol)|\bLSG\b|landschaftsschutz')
@@ -496,10 +500,62 @@ def view(terrain: Terrain, water: np.ndarray, lon: np.ndarray, lat: np.ndarray, 
     return relief, di * 360 / DIRS, drop[rows, di], wsum[rows, di], open_dir, h0
 
 
+def fnv1a(s: str) -> int:
+    """32-bit FNV-1a of a string's UTF-8 bytes (src/discover.ts has the same, to find a spot's shard)."""
+    h = 0x811C9DC5
+    for b in s.encode():
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def write_site(out: str, pbf: str, spots: list):
+    """
+    The spots for the site (FORMAT.md, "Scenic spots"): index.json, and per kind its spots in shards of
+    about SHARD_SPOTS, a spot in shard fnv1a(id) mod the kind's shard count. A new build each time; the
+    old ones dropped.
+    """
+    reader = osmium.io.Reader(pbf, osmium.osm.osm_entity_bits.NOTHING)
+    extract_date = reader.header().get('osmosis_replication_timestamp') or ''
+    reader.close()
+    build = time.strftime('%Y%m%d%H%M', time.gmtime())
+    root = os.path.join(out, 'discover')
+    os.makedirs(os.path.join(root, build), exist_ok=True)
+    by_kind = collections.defaultdict(list)
+    for (cid, kind, lo, la, t, _, ex), sc, alat, alon, lk, al, row in spots:
+        rec = {'id': cid, 'lat': round(float(la), 5), 'lon': round(float(lo), 5), 'score': round(float(sc), 2),
+               'at': [round(float(alat), 5), round(float(alon), 5)], 'look': int(round(float(lk))) % 360, 'mode': 'drone',
+               'alt': int(round(float(al)))}
+        for key, v in (('name', t.get('name')), ('region', row[6]), ('town', row[7])):
+            if v:
+                rec[key] = v
+        by_kind[kind].append(rec)
+    kinds = {}
+    for kind, recs in sorted(by_kind.items()):
+        n = max(1, math.ceil(len(recs) / SHARD_SPOTS))
+        shards = [[] for _ in range(n)]
+        for r in recs:
+            shards[fnv1a(r['id']) % n].append(r)
+        for j, sh in enumerate(shards):
+            with open(os.path.join(root, build, f'{kind}-{j}.json'), 'w', encoding='utf-8') as fh:
+                json.dump({'spots': sh}, fh, ensure_ascii=False, separators=(',', ':'))
+        kinds[kind] = {'count': len(recs), 'shards': n}
+    index = {'format': 1, 'build': build, 'extract': os.path.basename(pbf), 'extractDate': extract_date, 'kinds': kinds,
+             'attribution': '© OpenStreetMap contributors (ODbL); elevation: AWS Terrain Tiles; fame: Wikidata (CC0)'}
+    with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
+        json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
+        fh.write('\n')
+    for name in os.listdir(root):
+        if name not in (build, 'index.json'):
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+    size = sum(os.path.getsize(os.path.join(root, build, f)) for f in os.listdir(os.path.join(root, build)))
+    log(f'  site: {len(spots)} spots in {sum(k["shards"] for k in kinds.values())} shards, {size / 2 ** 20:.1f} MB in {root}/{build}')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--pbf', required=True)
     p.add_argument('--report', required=True)
+    p.add_argument('--out', help='also write the spots for the site under <out>/discover/ (FORMAT.md)')
     p.add_argument('--cache', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache'))
     a = p.parse_args()
     os.makedirs(a.report, exist_ok=True)
@@ -903,6 +959,10 @@ def main():
         wr = csv.writer(fh, delimiter='\t', lineterminator='\n')
         wr.writerow(['id', 'kind', 'lat', 'lon', 'score', 'name', 'region', 'town', 'state', 'at_lat', 'at_lon', 'look', 'mode', 'alt', 'parts'])
         wr.writerows(rows)
+
+    if a.out:
+        write_site(a.out, a.pbf, [(cands[i], score[i], at_lat[n_], at_lon[n_], pose_look[n_], alt[n_], rows[n_])
+                                  for n_, i in enumerate(kept_i)])
 
     # report
     with open(os.path.join(a.report, 'report.txt'), 'w', encoding='utf-8') as fh:

@@ -124,3 +124,32 @@ one-point line); `there` (the nearest `station` within 1 km, `bus_stop` and `par
 the start, `end` 0, and of the end of an A → B route, `end` 1: `dist` m, `name`, `pos`); and as
 tagged `name_de`, `name_en`, `from`, `to`, `operator`, `website`, `wikidata`, `wikipedia`,
 `description`, `description_de`, `description_en`, `distance`.
+
+## Scenic spots: `discover/`
+
+From OpenStreetMap (© OpenStreetMap contributors, ODbL), AWS Terrain Tiles and Wikidata (CC0) by
+`discover.py`: places worth starting the game at, each with where to start and look (DISCOVER.md).
+Read by the start page's Discover button and the game (`src/discover.ts`). Built by hand for now and
+uploaded with the map data (`npm run deploy-data` from `public/data/discover/`).
+
+`index.json` (the only file under a fixed name): `format` (1); `build`; `extract` and `extractDate`;
+`kinds`: per kind its `count` and `shards`; `attribution`. Each build's files lie under `<build>/`
+and never change; a rebuild writes a new build and drops the old one.
+
+`<build>/<kind>-<n>.json`: `{ spots: [...] }`, about 120 spots of one kind (`viewpoint`, `peak`,
+`waterfall`, `castle`, `landmark`, `oldtown`, `river`, `lake`, `coast`, `beach`, `rocks`, `vineyard`,
+`bridge`, `mill`); a spot is in shard `fnv1a(id) mod shards` (32-bit FNV-1a of its UTF-8 bytes), so
+its kind and ID find it.
+
+| key | |
+|---|---|
+| `id` | `n`, `w` or `r` and the OSM ID; with `.<i>` a point along a river, lake shore or coast; `v<x>_<y>` a 500 m vineyard block |
+| `lat`, `lon` | the sight |
+| `score` | 3 and up, within its kind (fame from the Wikipedias with an article, and the view) |
+| `at` | `[lat, lon]`: where the start is (the sight itself, or standing off it) |
+| `look` | the compass bearing to look (0 north, 90 east) |
+| `mode` | `drone` (all for now) |
+| `alt` | the drone's height over the ground at `at` (m); the game lifts it over roofs and treetops there |
+| `name` | as tagged, where it has one |
+| `region` | the landscape it lies in (a nature park without "Naturpark", a valley, a range), where mapped |
+| `town` | the town it's near (GeoNames, larger ones from further) |
