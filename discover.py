@@ -7,15 +7,17 @@ Wikipedias with an article on them), the terrain around them (AWS Terrain Tiles,
 the water in view; duplicates dropped, points along one river or shore thinned, and each kind's best
 kept. Writes into --report:
 
-  spots.tsv      the spots kept, best first: id, kind, lat, lon, score, look, name, region, town, state, parts
+  spots.tsv      the spots kept, best first: id, kind, lat, lon, score, name, region, town, state, and the start
+                 (at_lat, at_lon, look as a compass bearing, mode, alt), the score's parts
   report.txt     counts per kind and state, score quantiles, how many have a landscape name, run time
   candidates.tsv every candidate scoring over 1, best first, kept or not (for tuning)
   map.png        Germany with the spots coloured by kind
 
   python discover.py --pbf ../.cache/tiles/europe_germany.osm.pbf --report out/discover
 
-The articles are counted with the Wikidata API, and items without coordinates (concepts a `wikidata`
-tag points at by mistake) found with the Query Service; both cached in cache/wikidata-*.tsv.
+The articles are counted with the Wikidata API; with the Query Service, the items a `wikidata` tag
+points at by mistake are found (no coordinates: a concept; labels unlike the OSM name: often the town).
+Both cached in cache/wikidata-*.
 Five passes over the extract, each filtered in C++: the relations, the ways with the keys used, the
 relations' member ways, the nodes with those keys, and the nodes of the ways read. Water, motorways,
 vineyards and the landscapes are drawn into rasters of Germany (100 m, the landscapes 200 m) and
@@ -57,9 +59,11 @@ NOT_OLD = {'boundary_stone', 'wayside_cross', 'wayside_shrine', 'milestone', 'to
            'stolperstein', 'mine_shaft', 'charcoal_pile', 'district_boundary', 'yes', 'aircraft', 'tank'}
 LANDMARK_WORSHIP = {'church', 'cathedral', 'chapel', 'basilica', 'monastery'}
 COMPASS = {d: i * 22.5 for i, d in enumerate('N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split())}
-# the view: eye 2 m over the ground, these directions and distances (m)
+# the view: eye 2 m over the ground, these directions and distances (m); the game's haze hides all past
+# ~1.4 km (900 m on, 450 m on phones), so a view is what lies within 1.2 km
 DIRS = 24
-DISTS = np.array([300, 500, 800, 1200, 1700, 2300, 3000], dtype=np.float32)
+DISTS = np.array([200, 350, 500, 700, 900, 1200], dtype=np.float32)
+VIEW_M = 1200
 EYE = 2.0
 # spacing: between any two spots, and two of the same kind
 # No spacing between sights: two near each other both stay. Only the same place twice goes (a castle
@@ -131,43 +135,64 @@ def notability(t, links: dict[str, int]) -> float:
     return 2.0 * math.log2(1 + n) + 0.5 * bool(t.get('name')) + 0.5 * bool(t.get('heritage'))
 
 
-def located(ids: set[str], path: str) -> set[str]:
+def items(ids: set[str], path: str) -> dict[str, tuple[bool, list[str]]]:
     """
-    The Wikidata items among `ids` with a coordinate location (P625): a place, not a concept (a species, a
-    saint, a style) that a `wikidata` tag points at by mistake. From the Wikidata Query Service, cached
-    in `path` (TSV: QID, 1 or 0).
+    For each Wikidata item among `ids`: whether it has a coordinate location (P625: a place, not a concept
+    such as a species or a saint), and its German and English labels and aliases (to check it's the
+    place a `wikidata` tag is on, not the town it lies in). From the Wikidata Query Service, cached in
+    `path` (JSON lines).
     """
     have = {}
     if os.path.exists(path):
         with open(path, encoding='utf-8') as fh:
             for line in fh:
-                q, v = line.rstrip('\n').split('\t')
-                have[q] = v == '1'
+                q, loc, names = json.loads(line)
+                have[q] = (loc, names)
     missing = sorted(ids - have.keys())
-    log(f'  coordinates: {len(ids)} items, {len(missing)} to fetch')
+    log(f'  items: {len(ids)}, {len(missing)} to fetch')
 
     def get(batch):
-        query = 'SELECT ?item WHERE { VALUES ?item { ' + ' '.join('wd:' + q for q in batch) + ' } FILTER EXISTS { ?item wdt:P625 [] } }'
+        query = ('SELECT ?item ?loc ?name WHERE { VALUES ?item { ' + ' '.join('wd:' + q for q in batch) + ' } '
+                 'BIND(EXISTS { ?item wdt:P625 [] } AS ?loc) '
+                 'OPTIONAL { ?item rdfs:label|skos:altLabel ?name FILTER(LANG(?name) IN ("de", "en")) } }')
         body = urllib.parse.urlencode({'query': query}).encode()
         for attempt in range(6):
             try:
-                req = urllib.request.Request(WDQS, body, {'Accept': 'text/tab-separated-values', 'User-Agent': USER_AGENT})
+                req = urllib.request.Request(WDQS, body, {'Accept': 'application/sparql-results+json', 'User-Agent': USER_AGENT})
                 with urllib.request.urlopen(req, timeout=120) as res:
-                    rows = res.read().decode().splitlines()[1:]
-                yes = {r.strip().rsplit('/', 1)[-1].rstrip('>') for r in rows}
-                return {q: q in yes for q in batch}
-            except OSError:
+                    rows = json.load(res)['results']['bindings']
+                out = {q: (False, []) for q in batch}
+                for r in rows:
+                    q = r['item']['value'].rsplit('/', 1)[-1]
+                    loc, names = out[q]
+                    out[q] = (loc or r['loc']['value'] == 'true', names + ([r['name']['value']] if 'name' in r else []))
+                return out
+            except (OSError, ValueError, KeyError):
                 if attempt == 5:
                     raise
                 time.sleep(5 * (attempt + 1))
 
-    batches = [missing[i:i + 400] for i in range(0, len(missing), 400)]
+    batches = [missing[i:i + 200] for i in range(0, len(missing), 200)]
     with open(path, 'a', encoding='utf-8') as fh, cf.ThreadPoolExecutor(2) as pool:
         for got in pool.map(get, batches):
             for q, v in got.items():
-                fh.write(f'{q}\t{int(v)}\n')
+                fh.write(json.dumps([q, v[0], v[1]], ensure_ascii=False) + '\n')
                 have[q] = v
-    return {q for q, v in have.items() if v}
+    return have
+
+
+def words(s: str) -> set[str]:
+    return {w for w in re.findall(r'\w+', s.casefold()) if len(w) >= 4}
+
+
+def same_place(name: str, labels: list[str]) -> bool:
+    """Whether an OSM name and a Wikidata item's labels name the same thing: a word of 4 letters or more of one in the other."""
+    n = name.casefold()
+    for label in labels:
+        lc = label.casefold()
+        if any(w in lc for w in words(name)) or any(w in n for w in words(label)):
+            return True
+    return False
 
 
 def sitelinks(ids: set[str], path: str) -> dict[str, int]:
@@ -244,6 +269,15 @@ BOT_WIKIS = {'ceb', 'war', 'sv', 'arz', 'ce'}
 NOT_WIKIPEDIA = {'commonswiki', 'specieswiki', 'metawiki', 'mediawikiwiki', 'sourceswiki', 'wikimaniawiki',
                  'outreachwiki', 'wikifunctionswiki', 'wikidatawiki', 'incubatorwiki'}
 USER_AGENT = 'GoPlayEarth-discover/0.1 (https://goplayearth.com)'
+# The start (DISCOVER.md, "Start pose"), all in the drone (on foot, bushes and trees hide most views):
+# at the spot facing its view, or standing off it by `off` m on its open side (where the ground falls)
+# facing it; `alt` m over the ground there, or with `over` over the feature's ground.
+# (the game lifts the drone over the roofs and treetops there); a bridge is seen from its side.
+POSE = {'viewpoint': (0, 15, False), 'river': (0, 60, False), 'lake': (0, 25, False), 'coast': (0, 25, False),
+        'beach': (0, 15, False), 'vineyard': (0, 50, False), 'oldtown': (0, 35, False),
+        'peak': (400, 10, True), 'castle': (150, 25, True), 'landmark': (180, 40, True), 'waterfall': (50, 5, True),
+        'rocks': (120, 10, True), 'bridge': (150, 15, True), 'mill': (100, 15, True)}
+ALT_MAX = 110
 # landscapes named on the card: parks, valleys, ranges (not planning regions or small protection zones)
 PARK = re.compile(r'(?i)naturpark|nationalpark|biosph|nature park|national park|geopark')
 NOT_LAND = re.compile(r'(?i)^(regierungsbezirk|landkreis|kreis|region|planungsregion|metropol)|\bLSG\b|landschaftsschutz')
@@ -420,7 +454,7 @@ def sample_many(terrain: Terrain, lon: np.ndarray, lat: np.ndarray) -> np.ndarra
 
 def view(terrain: Terrain, water: np.ndarray, lon: np.ndarray, lat: np.ndarray, look: np.ndarray):
     """
-    For each spot: the relief within 3 km (m), and per direction how far the ground falls away below eye
+    For each spot: the relief within VIEW_M (m), and per direction how far the ground falls away below eye
     height where it's in sight (mean depression angle, degrees) and the water in sight that way (pixels).
     The best direction (or the given look where it's not NaN), with its drop and water.
     """
@@ -436,10 +470,10 @@ def view(terrain: Terrain, water: np.ndarray, lon: np.ndarray, lat: np.ndarray, 
     eye = h0 + EYE
     a = np.degrees(np.arctan2(h - eye[:, None, None], DISTS[None, None, :]))
     seen = a >= np.maximum.accumulate(np.concatenate((np.full((n, DIRS, 1), -90.0), a[:, :, :-1]), axis=2), axis=2) - 0.2
-    far = DISTS >= 500
+    far = DISTS >= 350
     drop = (np.where(seen, np.maximum(-a, 0), 0)[:, :, far]).mean(axis=2)
     # water seen: raster pixels under the sight lines (every 100 m, up to the first hidden distance)
-    steps = np.arange(100, 3001, 100, dtype=np.float32)
+    steps = np.arange(100, VIEW_M + 1, 100, dtype=np.float32)
     wl = lat[:, None, None] + (np.cos(ang)[:, None] * steps[None, :])[None] / (math.pi / 180 * R)
     wo = lon[:, None, None] + (np.sin(ang)[:, None] * steps[None, :])[None] / (math.pi / 180 * R * k)
     x, y = px(wo, wl)
@@ -589,7 +623,11 @@ def main():
             if len(pts):
                 t = shapes.tags[i]
                 c = pts.mean(axis=0)
-                cands.append((f'w{wid}', kind_of(t), c[0], c[1], t, parse_direction(t.get('direction')), {}))
+                # its main direction (a bridge mapped as an area too): the points' principal axis
+                m = (pts - c) * [math.cos(math.radians(c[1])), 1]
+                ev = np.linalg.eigh(m.T @ m)[1][:, -1] if len(pts) > 1 else np.array([0.0, 1.0])
+                axis = math.degrees(math.atan2(ev[0], ev[1])) % 360
+                cands.append((f'w{wid}', kind_of(t), c[0], c[1], t, parse_direction(t.get('direction')), {'axis': axis}))
     for rid, why, t, ms in rels:
         if why == 'spot':
             rs = rings(ms, shapes)
@@ -599,7 +637,7 @@ def main():
     # rivers every 500 m, lake shores every 300 m, coast every 500 m
     for pts, t, sid in rivers:
         for j, (lon, lat, hd) in enumerate(along(pts, 500)):
-            cands.append((f'{sid}.{j}', 'river', lon, lat, t, None, {}))
+            cands.append((f'{sid}.{j}', 'river', lon, lat, t, None, {'along': hd}))
     for ring, ar, t, sid in lakes:
         for j, (lon, lat, hd) in enumerate(along(ring, 300)):
             cands.append((f'{sid}.{j}', 'lake', lon, lat, t, None, {'area': ar}))
@@ -676,11 +714,15 @@ def main():
     for q, c in used.items():
         if c >= 3:
             links[q] = 0
-    # ... and one without coordinates on Wikidata (checked where it would count: 3 articles or more)
+    # ... and one that isn't the place it's on (checked where it would count: 3 articles or more): an
+    # item without coordinates, or whose labels don't match the OSM name (Hoher Hahn's is its town's)
     known = {q for q, n in links.items() if n >= 3}
-    places_q = located(known, os.path.join(a.cache, 'wikidata-located.tsv'))
-    for q in known - places_q:
-        links[q] = 0
+    info = items(known, os.path.join(a.cache, 'wikidata-items.jsonl'))
+    wrong = set()
+    for c in cands:
+        q = qid(c[4])
+        if q in info and (not info[q][0] or (c[4].get('name') and not same_place(c[4]['name'], info[q][1]))):
+            wrong.add(c[0].split('.')[0])
 
     # scores
     x, y = px(lon, lat)
@@ -689,7 +731,7 @@ def main():
     score = np.zeros(n, np.float32)
     parts = []
     for i, (cid, kind, _, _, t, _, ex) in enumerate(cands):
-        nota = notability(t, links)
+        nota = notability(t, links) if cid.split('.')[0] not in wrong else notability({k: v for k, v in t.items() if k != 'wikidata'}, links)
         rf, dr, wt = float(relief[i]), float(drop[i]), float(wet[i])
         if kind == 'viewpoint':
             s = 1 + min(dr / 2, 3) + min(wt / 8, 1.5) + 0.5 * nota + min(rf / 200, 1)
@@ -808,10 +850,45 @@ def main():
                         best, bd = places[j], d
         return best
 
+    # start poses of the spots kept
+    ki = np.array(kept_i, dtype=np.int64)
+    off = np.array([POSE[cands[i][1]][0] for i in kept_i], dtype=np.float64)
+    base = np.array([POSE[cands[i][1]][1] for i in kept_i], dtype=np.float64)
+    over = np.array([POSE[cands[i][1]][2] for i in kept_i])
+    od = np.radians(open_dir[ki].astype(np.float64))
+    k_m = math.pi / 180 * R
+    # a bridge from its side: across its axis, on the lower of the two
+    for n_, i in enumerate(kept_i):
+        ax = cands[i][6].get('axis')
+        if cands[i][1] == 'bridge' and ax is not None:
+            sides = np.radians([ax + 90, ax - 90])
+            sl = lat[i] + off[n_] * np.cos(sides) / k_m
+            so = lon[i] + off[n_] * np.sin(sides) / (k_m * math.cos(math.radians(lat[i])))
+            od[n_] = sides[int(np.argmin(sample_many(terrain, so, sl)))]
+    at_lat = lat[ki] + off * np.cos(od) / k_m
+    at_lon = lon[ki] + off * np.sin(od) / (k_m * np.cos(np.radians(lat[ki])))
+    cam_ground = sample_many(terrain, at_lon, at_lat)
+    # looking at something high (an Alpine summit): nearer, till it's within the drone's height limit
+    for f in (0.8, 0.6, 0.45, 0.3, 0.2):
+        high = over & (ground[ki] - cam_ground + base > ALT_MAX - 10)
+        if not high.any():
+            break
+        d_ = off[high] * f
+        at_lat[high] = lat[ki][high] + d_ * np.cos(od[high]) / k_m
+        at_lon[high] = lon[ki][high] + d_ * np.sin(od[high]) / (k_m * np.cos(np.radians(lat[ki][high])))
+        cam_ground[high] = sample_many(terrain, at_lon[high], at_lat[high])
+    alt = np.where(over, np.maximum(base, ground[ki] - cam_ground + base), base).clip(5, ALT_MAX)
+    view_look = look[ki].astype(np.float64)
+    pose_look = np.where(off > 0, (np.degrees(od) + 180) % 360, view_look)
+    for n_, i in enumerate(kept_i):
+        hd = cands[i][6].get('along')
+        if hd is not None:  # along the river, the way nearer its best view
+            pose_look[n_] = hd if math.cos(math.radians(hd - view_look[n_])) >= 0 else (hd + 180) % 360
+
     rows = []
     with_land = 0
     states = collections.Counter()
-    for i in kept_i:
+    for n_, i in enumerate(kept_i):
         cid, kind, lo, la, t, _, ex = cands[i]
         lx, ly = int((lo - LON0) * KX / 2), int((LAT0 - la) * KY / 2)
         lj = int(land[min(ly, land.shape[0] - 1), min(lx, land.shape[1] - 1)])
@@ -820,11 +897,11 @@ def main():
         tw = town(lo, la)
         state = admin.get(tw[3], '') if tw else ''
         states[state] += 1
-        rows.append((cid, kind, f'{la:.5f}', f'{lo:.5f}', f'{score[i]:.2f}', f'{look[i]:.0f}', t.get('name', ''), region,
-                     tw[2] if tw else '', state, parts[i]))
+        rows.append((cid, kind, f'{la:.5f}', f'{lo:.5f}', f'{score[i]:.2f}', t.get('name', ''), region, tw[2] if tw else '', state,
+                     f'{at_lat[n_]:.5f}', f'{at_lon[n_]:.5f}', f'{pose_look[n_]:.0f}', 'drone', f'{alt[n_]:.0f}', parts[i]))
     with open(os.path.join(a.report, 'spots.tsv'), 'w', encoding='utf-8', newline='') as fh:
         wr = csv.writer(fh, delimiter='\t', lineterminator='\n')
-        wr.writerow(['id', 'kind', 'lat', 'lon', 'score', 'look', 'name', 'region', 'town', 'state', 'parts'])
+        wr.writerow(['id', 'kind', 'lat', 'lon', 'score', 'name', 'region', 'town', 'state', 'at_lat', 'at_lon', 'look', 'mode', 'alt', 'parts'])
         wr.writerows(rows)
 
     # report
@@ -842,7 +919,7 @@ def main():
         for s, c in states.most_common():
             out(f'  {s or "?":28} {c}')
         out('\nlandscapes used most')
-        for s, c in collections.Counter(r[7] for r in rows if r[7]).most_common(40):
+        for s, c in collections.Counter(r[6] for r in rows if r[6]).most_common(40):
             out(f'  {s:40} {c}')
     # map
     sc = 8
