@@ -289,6 +289,8 @@ FOREST_FREE = 0.3
 FOREST_PENALTY = 4.0
 # the site's shards: about this many spots each (src/discover.ts loads one per pick)
 SHARD_SPOTS = 120
+# ... and by map tile of this zoom (z9: ~78 × 50 km in Germany), for the spots near someone
+CELL_ZOOM = 9
 # landscapes named on the card: parks, valleys, ranges (not planning regions or small protection zones)
 PARK = re.compile(r'(?i)naturpark|nationalpark|biosph|nature park|national park|geopark')
 NOT_LAND = re.compile(r'(?i)^(regierungsbezirk|landkreis|kreis|region|planungsregion|metropol)|\bLSG\b|landschaftsschutz')
@@ -545,14 +547,15 @@ def number(v: str | None) -> float | None:
 def facts(kind: str, t: dict, ex: dict, ground: float) -> dict:
     """
     The one fact a spot's card shows, where OSM has it (DISCOVER.md): a summit's or viewpoint's height
-    above the sea (`ele`, else the terrain's there to 10 m), a waterfall's own (`height`), the year a castle or landmark was built
+    above the sea (`ele`, else for a summit the terrain's there to 10 m), a waterfall's own (`height`), the year a castle or landmark was built
     (`start_date`: its first year, a century `C13` as its first), a lake's area (km²).
     """
     if kind in ('peak', 'viewpoint'):
         e = number(t.get('ele'))
         if e and 0 < e < 3000:
             return {'ele': round(e)}
-        if ground > 20:
+        # (the terrain's for a summit only: a viewpoint's height means little without its tag)
+        if kind == 'peak' and ground > 20:
             return {'ele': int(round(ground, -1))}
     if kind == 'waterfall' and (h := number(t.get('height'))) and 1 <= h < 400:
         return {'height': round(h)}
@@ -598,6 +601,16 @@ def write_site(out: str, pbf: str, spots: list, featured: list[str]):
     picked = sorted(({**r, 'kind': k} for k, recs in by_kind.items() for r in recs if r['id'] in order), key=lambda r: order[r['id']])
     with open(os.path.join(root, build, 'featured.json'), 'w', encoding='utf-8') as fh:
         json.dump({'spots': picked}, fh, ensure_ascii=False, separators=(',', ':'))
+    # by map tile, every spot with its kind (near me: the tiles around a point)
+    cells = collections.defaultdict(list)
+    for k, recs in by_kind.items():
+        for r in recs:
+            cx, cy = tile_xy(r['lon'], r['lat'], CELL_ZOOM)
+            cells[(int(cx), int(cy))].append({**r, 'kind': k})
+    os.makedirs(os.path.join(root, build, 'cell'), exist_ok=True)
+    for (cx, cy), recs in cells.items():
+        with open(os.path.join(root, build, 'cell', f'{cx}-{cy}.json'), 'w', encoding='utf-8') as fh:
+            json.dump({'spots': recs}, fh, ensure_ascii=False, separators=(',', ':'))
     kinds = {}
     for kind, recs in sorted(by_kind.items()):
         n = max(1, math.ceil(len(recs) / SHARD_SPOTS))
@@ -609,6 +622,7 @@ def write_site(out: str, pbf: str, spots: list, featured: list[str]):
                 json.dump({'spots': sh}, fh, ensure_ascii=False, separators=(',', ':'))
         kinds[kind] = {'count': len(recs), 'shards': n}
     index = {'format': 1, 'build': build, 'extract': os.path.basename(pbf), 'extractDate': extract_date, 'kinds': kinds, 'featured': len(picked),
+             'cellZoom': CELL_ZOOM, 'cells': sorted(f'{x}-{y}' for x, y in cells),
              'attribution': '© OpenStreetMap contributors (ODbL); elevation: AWS Terrain Tiles; fame: Wikidata (CC0)'}
     with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
         json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
@@ -616,7 +630,7 @@ def write_site(out: str, pbf: str, spots: list, featured: list[str]):
     for name in os.listdir(root):
         if name not in (build, 'index.json'):
             shutil.rmtree(os.path.join(root, name), ignore_errors=True)
-    size = sum(os.path.getsize(os.path.join(root, build, f)) for f in os.listdir(os.path.join(root, build)))
+    size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(os.path.join(root, build)) for f in fs)
     log(f'  site: {len(spots)} spots in {sum(k["shards"] for k in kinds.values())} shards, {size / 2 ** 20:.1f} MB in {root}/{build}')
 
 

@@ -133,7 +133,11 @@ Read by the start page's Discover button and the game (`src/discover.ts`). Built
 uploaded with the map data (`npm run deploy-data` from `public/data/discover/`).
 
 `index.json` (the only file under a fixed name): `format` (1); `build`; `extract` and `extractDate`;
-`kinds`: per kind its `count` and `shards`; `featured` (how many hand-picked); `attribution`.
+`kinds`: per kind its `count` and `shards`; `featured` (how many hand-picked); `cellZoom` (9) and
+`cells` (`"x-y"` of the map tiles that have spots); `attribution`.
+
+`<build>/cell/<x>-<y>.json`: `{ spots: [...] }`, every spot in the z9 tile `x`, `y` (~78 × 50 km),
+each with its `kind` too: the spots near a point (the start page's near me).
 
 `<build>/featured.json`: `{ spots: [...] }`, the hand-picked spots (`jobs/discover-featured.tsv`) in
 the file's order, each with its `kind` too; they're in their kinds' shards as well. Each build's files lie under `<build>/`
