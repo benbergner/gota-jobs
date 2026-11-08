@@ -263,7 +263,7 @@ def parse_direction(v: str | None) -> float | None:
 
 TAGS_KEPT = ['name', 'wikidata', 'wikipedia', 'heritage', 'tourism', 'historic', 'natural', 'waterway', 'man_made',
              'landuse', 'boundary', 'place', 'water', 'building', 'amenity', 'ruins', 'castle_type', 'direction', 'ele',
-             'height', 'attraction', 'protect_class', 'protection_title', 'highway', 'area', 'type']
+             'height', 'start_date', 'attraction', 'protect_class', 'protection_title', 'highway', 'area', 'type']
 WD_API = 'https://www.wikidata.org/w/api.php?'
 WDQS = 'https://query.wikidata.org/sparql'
 # wikis with bot-made articles on every hill, river and lake, and the projects that aren't Wikipedias
@@ -508,6 +508,41 @@ def fnv1a(s: str) -> int:
     return h
 
 
+def number(v: str | None) -> float | None:
+    """A tag's leading number (`962`, `962.5 m`, `23;25`), else None."""
+    m = re.match(r'\s*(\d+(?:[.,]\d+)?)', v or '')
+    return float(m.group(1).replace(',', '.')) if m else None
+
+
+def facts(kind: str, t: dict, ex: dict, ground: float) -> dict:
+    """
+    The one fact a spot's card shows, where OSM has it (DISCOVER.md): a summit's or viewpoint's height
+    above the sea (`ele`, else the terrain's there to 10 m), a waterfall's own (`height`), the year a castle or landmark was built
+    (`start_date`: its first year, a century `C13` as its first), a lake's area (km²).
+    """
+    if kind in ('peak', 'viewpoint'):
+        e = number(t.get('ele'))
+        if e and 0 < e < 3000:
+            return {'ele': round(e)}
+        if ground > 20:
+            return {'ele': int(round(ground, -1))}
+    if kind == 'waterfall' and (h := number(t.get('height'))) and 1 <= h < 400:
+        return {'height': round(h)}
+    if kind in ('castle', 'landmark', 'mill', 'bridge'):
+        d = t.get('start_date') or ''
+        if m := re.search(r'(?<!\d)(\d{3,4})(?!\d)', d):
+            y = int(m.group(1))
+        elif m := re.match(r'[Cc](\d{1,2})', d):
+            y = (int(m.group(1)) - 1) * 100 + 1
+        else:
+            y = 0
+        if 500 <= y <= 2030:
+            return {'year': y}
+    if kind == 'lake' and ex.get('area'):
+        return {'area': round(ex['area'] / 1e6, 1 if ex['area'] < 1e7 else 0)}
+    return {}
+
+
 def write_site(out: str, pbf: str, spots: list):
     """
     The spots for the site (FORMAT.md, "Scenic spots"): index.json, and per kind its spots in shards of
@@ -521,13 +556,14 @@ def write_site(out: str, pbf: str, spots: list):
     root = os.path.join(out, 'discover')
     os.makedirs(os.path.join(root, build), exist_ok=True)
     by_kind = collections.defaultdict(list)
-    for (cid, kind, lo, la, t, _, ex), sc, alat, alon, lk, al, row in spots:
+    for (cid, kind, lo, la, t, _, ex), sc, alat, alon, lk, al, row, h in spots:
         rec = {'id': cid, 'lat': round(float(la), 5), 'lon': round(float(lo), 5), 'score': round(float(sc), 2),
                'at': [round(float(alat), 5), round(float(alon), 5)], 'look': int(round(float(lk))) % 360, 'mode': 'drone',
                'alt': int(round(float(al)))}
         for key, v in (('name', t.get('name')), ('region', row[6]), ('town', row[7])):
             if v:
                 rec[key] = v
+        rec.update(facts(kind, t, ex, float(h)))
         by_kind[kind].append(rec)
     kinds = {}
     for kind, recs in sorted(by_kind.items()):
@@ -961,7 +997,7 @@ def main():
         wr.writerows(rows)
 
     if a.out:
-        write_site(a.out, a.pbf, [(cands[i], score[i], at_lat[n_], at_lon[n_], pose_look[n_], alt[n_], rows[n_])
+        write_site(a.out, a.pbf, [(cands[i], score[i], at_lat[n_], at_lon[n_], pose_look[n_], alt[n_], rows[n_], ground[i])
                                   for n_, i in enumerate(kept_i)])
 
     # report
