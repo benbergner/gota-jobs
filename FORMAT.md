@@ -133,7 +133,7 @@ Read by the start page's Discover button and the game (`src/discover.ts`). Built
 uploaded with the map data (`npm run deploy-data` from `public/data/discover/`).
 
 `index.json` (the only file under a fixed name): `format` (1); `build`; `extract` and `extractDate`;
-`kinds`: per kind its `count` and `shards`; `featured` (how many hand-picked); `cellZoom` (9) and
+`kinds`: per kind its `count`, `shards` and `game` (false: a day trip only, never picked by Discover); `featured` (how many hand-picked); `cellZoom` (9) and
 `cells` (`"x-y"` of the map tiles that have spots); `attribution`.
 
 `<build>/cell/<x>-<y>.json`: `{ spots: [...] }`, every spot in the z9 tile `x`, `y` (~78 × 50 km),
@@ -145,7 +145,7 @@ and never change; a rebuild writes a new build and drops the old one.
 
 `<build>/<kind>-<n>.json`: `{ spots: [...] }`, about 120 spots of one kind (`viewpoint`, `peak`,
 `waterfall`, `castle`, `landmark`, `oldtown`, `river`, `lake`, `coast`, `beach`, `rocks`, `vineyard`,
-`bridge`, `mill`); a spot is in shard `fnv1a(id) mod shards` (32-bit FNV-1a of its UTF-8 bytes), so
+`bridge`, `mill`; day trips only: `museum`, `zoo`, `fun`, `bath`, `cave`, `garden`, `winter`); a spot is in shard `fnv1a(id) mod shards` (32-bit FNV-1a of its UTF-8 bytes), so
 its kind and ID find it.
 
 | key | |
@@ -160,4 +160,5 @@ its kind and ID find it.
 | `name` | as tagged, where it has one |
 | `region` | the landscape it lies in (a nature park without "Naturpark", a valley, a range), where mapped |
 | `town` | the town it's near (GeoNames, larger ones from further) |
+| `tags` | what the day trips' details show, where tagged: `website`, `contact:website`, `opening_hours`, `phone`, `addr:*`, `wikipedia`, `description` |
 | `ele`, `height`, `year`, `area` | the card's one fact, where there is one: a summit's or viewpoint's height (m), a waterfall's (m), the year built, a lake's area (km²) |

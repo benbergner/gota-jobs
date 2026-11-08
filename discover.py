@@ -55,7 +55,14 @@ W, H = int((LON1 - LON0) * KX) + 1, int((LAT0 - LAT1) * KY) + 1
 
 # keys of the ways and nodes read (the values are checked here)
 KEYS = ('tourism', 'historic', 'heritage', 'waterway', 'man_made', 'natural', 'place', 'wikidata', 'landuse',
-        'boundary')
+        'boundary', 'leisure')
+# Day trips only (DISCOVER.md, "Three jobs"): enjoyable, but nothing to see in the game (a museum is a
+# building, a zoo fenced ground), so not for Discover; scored by fame, without the view's measures
+DAY_TRIP_ONLY = {'museum', 'zoo', 'fun', 'bath', 'cave', 'garden', 'winter'}
+# what a day trip's details show where tagged (as the places tab's, src/placePanel.ts)
+DETAIL_TAGS = ['website', 'contact:website', 'opening_hours', 'phone', 'addr:street', 'addr:housenumber', 'addr:postcode',
+               'addr:city', 'wikipedia', 'description']
+THERME = re.compile(r'(?i)therm|spa\b|erlebnisbad|freizeitbad')
 ROADS = [('highway', 'motorway'), ('highway', 'trunk')]
 # what doesn't make an old town: small things there are very many of
 NOT_OLD = {'boundary_stone', 'wayside_cross', 'wayside_shrine', 'milestone', 'tomb', 'grave', 'memorial',
@@ -80,7 +87,9 @@ SAMPLED = {'river': 2000, 'vineyard': 2500, 'lake': 1500, 'coast': 1500, 'oldtow
 # scoring at least FLOOR. Kinds don't compete: the start page draws a kind first, then a spot of it.
 KIND_KEEP = 0.4
 FLOOR = 3.0
-KIND_COLOURS = {'viewpoint': (230, 60, 50), 'peak': (140, 80, 40), 'waterfall': (0, 160, 230), 'castle': (150, 0, 160),
+DAY_TRIP_FLOOR = 2.3
+KIND_COLOURS = {'museum': (90, 90, 160), 'zoo': (60, 140, 60), 'fun': (230, 80, 160), 'bath': (0, 170, 200), 'cave': (80, 60, 40),
+                'garden': (40, 160, 90), 'winter': (180, 200, 230), 'viewpoint': (230, 60, 50), 'peak': (140, 80, 40), 'waterfall': (0, 160, 230), 'castle': (150, 0, 160),
                 'landmark': (240, 160, 0), 'oldtown': (255, 100, 180), 'river': (0, 90, 200), 'lake': (60, 200, 220),
                 'coast': (0, 200, 140), 'beach': (230, 200, 90), 'rocks': (100, 100, 100), 'vineyard': (120, 170, 0), 'bridge': (40, 40, 40),
                 'mill': (200, 120, 60)}
@@ -111,6 +120,22 @@ def kind_of(t) -> str | None:
         return 'bridge'
     if g('attraction') == 'animal':  # an enclosure in a zoo or wildlife park
         return None
+    # day trips only (DAY_TRIP_ONLY)
+    if g('tourism') == 'museum':
+        return 'museum'
+    if g('tourism') in ('zoo', 'aquarium'):
+        return 'zoo'
+    if g('tourism') == 'theme_park' or g('attraction') == 'summer_toboggan' or (g('sport') == 'climbing_adventure' and g('name')) \
+            or (g('leisure') == 'miniature_golf' and g('name')):
+        return 'fun'
+    if g('leisure') == 'water_park' or (g('leisure') in ('sports_centre', 'swimming_pool') and THERME.search(g('name') or '')):
+        return 'bath'
+    if g('natural') == 'cave_entrance' and g('name') and (g('tourism') or g('wikidata')):
+        return 'cave'
+    if g('leisure') in ('garden', 'park') and g('name') and g('wikidata'):
+        return 'garden'
+    if g('landuse') == 'winter_sports' and g('name'):
+        return 'winter'
     if g('wikidata') and (g('building') in LANDMARK_WORSHIP or g('man_made') in ('tower', 'observation_tower')
                           or g('tourism') == 'attraction' or g('historic') in ('monument', 'manor', 'palace', 'monastery', 'ruins', 'city_gate')
                           or g('amenity') == 'place_of_worship' and g('building')):
@@ -265,7 +290,7 @@ def parse_direction(v: str | None) -> float | None:
 TAGS_KEPT = ['name', 'wikidata', 'wikipedia', 'heritage', 'tourism', 'historic', 'natural', 'waterway', 'man_made',
              'landuse', 'boundary', 'place', 'water', 'building', 'amenity', 'ruins', 'castle_type', 'direction', 'ele',
              'height', 'start_date', 'attraction', 'protect_class', 'protection_title', 'highway', 'area', 'type',
-             'admin_level', 'ISO3166-1']
+             'admin_level', 'ISO3166-1', 'leisure', 'sport'] + DETAIL_TAGS
 WD_API = 'https://www.wikidata.org/w/api.php?'
 WDQS = 'https://query.wikidata.org/sparql'
 # wikis with bot-made articles on every hill, river and lake, and the projects that aren't Wikipedias
@@ -280,7 +305,8 @@ USER_AGENT = 'GoPlayEarth-discover/0.1 (https://goplayearth.com)'
 POSE = {'viewpoint': (0, 15, False), 'river': (0, 60, False), 'lake': (0, 25, False), 'coast': (0, 25, False),
         'beach': (0, 15, False), 'vineyard': (0, 50, False), 'oldtown': (0, 35, False),
         'peak': (400, 10, True), 'castle': (150, 25, True), 'landmark': (180, 40, True), 'waterfall': (50, 5, True),
-        'rocks': (120, 10, True), 'bridge': (150, 15, True), 'mill': (100, 15, True)}
+        'rocks': (120, 10, True), 'bridge': (150, 15, True), 'mill': (100, 15, True),
+        **{k: (150, 30, True) for k in DAY_TRIP_ONLY}}
 ALT_MAX = 110
 # Forest in view (DISCOVER.md, milestone 5): the share of the land seen that's forest (OSM's woods), along
 # a spot's view (100–500 m, its direction ±15°) or, for a sight looked at, around it (within 300 m). Up
@@ -559,7 +585,7 @@ def facts(kind: str, t: dict, ex: dict, ground: float) -> dict:
             return {'ele': int(round(ground, -1))}
     if kind == 'waterfall' and (h := number(t.get('height'))) and 1 <= h < 400:
         return {'height': round(h)}
-    if kind in ('castle', 'landmark', 'mill', 'bridge'):
+    if kind in ('castle', 'landmark', 'mill', 'bridge', 'museum'):
         d = t.get('start_date') or ''
         if m := re.search(r'(?<!\d)(\d{3,4})(?!\d)', d):
             y = int(m.group(1))
@@ -595,6 +621,9 @@ def write_site(out: str, pbf: str, spots: list, featured: list[str]):
             if v:
                 rec[key] = v
         rec.update(facts(kind, t, ex, float(h)))
+        detail = {k: t[k] for k in DETAIL_TAGS if t.get(k)}
+        if detail:
+            rec['tags'] = detail
         by_kind[kind].append(rec)
     # the hand-picked in a file of their own too, in the file's order (the start page draws from it first)
     order = {fid: j for j, fid in enumerate(featured)}
@@ -620,7 +649,7 @@ def write_site(out: str, pbf: str, spots: list, featured: list[str]):
         for j, sh in enumerate(shards):
             with open(os.path.join(root, build, f'{kind}-{j}.json'), 'w', encoding='utf-8') as fh:
                 json.dump({'spots': sh}, fh, ensure_ascii=False, separators=(',', ':'))
-        kinds[kind] = {'count': len(recs), 'shards': n}
+        kinds[kind] = {'count': len(recs), 'shards': n, 'game': kind not in DAY_TRIP_ONLY}
     index = {'format': 1, 'build': build, 'extract': os.path.basename(pbf), 'extractDate': extract_date, 'kinds': kinds, 'featured': len(picked),
              'cellZoom': CELL_ZOOM, 'cells': sorted(f'{x}-{y}' for x, y in cells),
              'attribution': '© OpenStreetMap contributors (ODbL); elevation: AWS Terrain Tiles; fame: Wikidata (CC0)'}
@@ -950,12 +979,17 @@ def main():
             s = 2 * ex['share'] + min(rf / 80, 3) + min(wt / 10, 1) - (2 if rf < 60 else 0)
         elif kind == 'bridge':
             s = 1.5 + 0.6 * nota
+        elif kind in DAY_TRIP_ONLY:
+            # named, it's a day trip (from 2.3); its fame ranks it
+            s = 2 + 0.6 * nota
         else:  # mill, lighthouse
             s = 1 + 0.6 * nota + (1.5 if t.get('man_made') == 'lighthouse' else 0)
         if motorway[i]:
             s -= 5 if kind == 'bridge' else 2  # motorway viaducts aren't sights
         # forest in view: where it's most of what's seen, treetops are all there is
-        s -= FOREST_PENALTY * max(0.0, float(woods[i]) - FOREST_FREE) / (1 - FOREST_FREE)
+        # (a zoo or a bath in the woods is as good a day out)
+        if kind not in DAY_TRIP_ONLY:
+            s -= FOREST_PENALTY * max(0.0, float(woods[i]) - FOREST_FREE) / (1 - FOREST_FREE)
         if not inside[i]:
             s = -99
         score[i] = s
@@ -996,7 +1030,8 @@ def main():
     best = []
     for i in kept_i:
         kind = cands[i][1]
-        if score[i] >= FLOOR and rank[kind] < KIND_KEEP * per_kind[kind]:
+        # (the day trips only: all of them that are named)
+        if kind in DAY_TRIP_ONLY and score[i] >= DAY_TRIP_FLOOR or score[i] >= FLOOR and rank[kind] < KIND_KEEP * per_kind[kind]:
             best.append(i)
         rank[kind] += 1
     # the hand-picked always (once each); the denied never
