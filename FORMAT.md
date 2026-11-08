@@ -133,7 +133,10 @@ Read by the start page's Discover button and the game (`src/discover.ts`). Built
 uploaded with the map data (`npm run deploy-data` from `public/data/discover/`).
 
 `index.json` (the only file under a fixed name): `format` (1); `build`; `extract` and `extractDate`;
-`kinds`: per kind its `count` and `shards`; `attribution`. Each build's files lie under `<build>/`
+`kinds`: per kind its `count` and `shards`; `featured` (how many hand-picked); `attribution`.
+
+`<build>/featured.json`: `{ spots: [...] }`, the hand-picked spots (`jobs/discover-featured.tsv`) in
+the file's order, each with its `kind` too; they're in their kinds' shards as well. Each build's files lie under `<build>/`
 and never change; a rebuild writes a new build and drops the old one.
 
 `<build>/<kind>-<n>.json`: `{ spots: [...] }`, about 120 spots of one kind (`viewpoint`, `peak`,
@@ -153,3 +156,4 @@ its kind and ID find it.
 | `name` | as tagged, where it has one |
 | `region` | the landscape it lies in (a nature park without "Naturpark", a valley, a range), where mapped |
 | `town` | the town it's near (GeoNames, larger ones from further) |
+| `ele`, `height`, `year`, `area` | the card's one fact, where there is one: a summit's or viewpoint's height (m), a waterfall's (m), the year built, a lake's area (km²) |

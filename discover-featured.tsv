@@ -1,0 +1,58 @@
+# Hand-picked scenic spots (DISCOVER.md, milestone 5): always kept, and the start page shows one on a
+# first visit, then about one pick in five till all are seen. Either an OSM id (as in spots.tsv: its
+# pose as computed, but where a column here says otherwise) or, with no id, a spot of its own (kind,
+# name, lat, lon, look, alt all needed). look: a compass bearing; alt: the drone's height (m).
+# id	kind	name	lat	lon	look	alt	note
+w4532022	landmark								Kölner Dom
+w238981197	castle								Burg Eltz
+w221601969	castle								Schloss Neuschwanstein
+n27384190	peak								Zugspitze
+n2272817622	castle								Wartburg
+w254154168	castle								Heidelberger Schloss
+w518071791	landmark								Brandenburger Tor
+w23040893	landmark								Frauenkirche Dresden
+n3594972102	peak								Loreley
+n30114719	peak								Bastei
+w93612350	castle								Burg Hohenzollern
+r56916.62	lake								Königssee
+n2679501614	waterfall								Triberger Wasserfälle
+n30442968	viewpoint								Deutsches Eck
+n26862634	peak								Brocken
+w142038726	landmark								Schloss Sanssouci
+w185586738	castle								Reichsburg Cochem
+w384992046	castle								Marksburg
+w843412150	castle								Schloss Linderhof
+r163453.13	lake								Eibsee
+w223452455	rocks								Partnachklamm
+w1249040029	rocks								Breitachklamm
+n364134323	peak								Watzmann-Mittelspitze
+w122082110	bridge		49.02261	12.09882	270	20	Steinerne Brücke Regensburg: from the Danube, east
+w27075168	landmark								Holstentor
+r20744	castle								Schweriner Schloss
+w36973311	castle								Festung Königstein
+r2320968	landmark								Kyffhäuserdenkmal
+n241929305	landmark								Hermannsdenkmal
+w33818260	landmark								Niederwalddenkmal
+w49867155	landmark								Wieskirche
+w366086198	landmark								Geierlay
+n269178388	viewpoint								Saarschleife / Cloef
+w24981342	landmark								Elbphilharmonie
+r4283218	castle								Zwinger
+r7074	castle								Residenz Würzburg
+r20405783	castle								Schloss Moritzburg
+w36915387	landmark								Kloster Maulbronn
+n6614869814	viewpoint								Calmont, Moselschleife
+r1697341	castle								Burg Rheinfels
+w55359910	castle								Burg Pfalzgrafenstein
+w31481768	castle								Schloss Lichtenstein
+w4605747	castle		47.86044	12.39904	90	25	Neues Schloss Herrenchiemsee: from the gardens, west
+w696326051	castle								Burg Meersburg
+w118449146	castle								Schloss Drachenburg
+w20470246	landmark								Aachener Dom
+w26165742	landmark								Dom zu Speyer
+r1791385.0	lake								Edersee
+w4866726.2	lake								Titisee
+	oldtown	Werder (Havel)	52.37786	12.93785	72	40	the island old town (forum post's link)
+	oldtown	Bernkastel-Kues	49.91094	7.07467	330	40	the Mosel town (forum post's link), looking at Bernkastel
+	oldtown	Rothenburg ob der Tauber	49.37712	10.17870	180	45	Marktplatz
+	oldtown	Quedlinburg	51.78931	11.14168	180	45	Markt

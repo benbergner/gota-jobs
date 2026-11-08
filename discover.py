@@ -36,6 +36,7 @@ import os
 import re
 import shutil
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 import zipfile
@@ -263,7 +264,8 @@ def parse_direction(v: str | None) -> float | None:
 
 TAGS_KEPT = ['name', 'wikidata', 'wikipedia', 'heritage', 'tourism', 'historic', 'natural', 'waterway', 'man_made',
              'landuse', 'boundary', 'place', 'water', 'building', 'amenity', 'ruins', 'castle_type', 'direction', 'ele',
-             'height', 'start_date', 'attraction', 'protect_class', 'protection_title', 'highway', 'area', 'type']
+             'height', 'start_date', 'attraction', 'protect_class', 'protection_title', 'highway', 'area', 'type',
+             'admin_level', 'ISO3166-1']
 WD_API = 'https://www.wikidata.org/w/api.php?'
 WDQS = 'https://query.wikidata.org/sparql'
 # wikis with bot-made articles on every hill, river and lake, and the projects that aren't Wikipedias
@@ -280,6 +282,11 @@ POSE = {'viewpoint': (0, 15, False), 'river': (0, 60, False), 'lake': (0, 25, Fa
         'peak': (400, 10, True), 'castle': (150, 25, True), 'landmark': (180, 40, True), 'waterfall': (50, 5, True),
         'rocks': (120, 10, True), 'bridge': (150, 15, True), 'mill': (100, 15, True)}
 ALT_MAX = 110
+# Forest in view (DISCOVER.md, milestone 5): the share of the land seen that's forest (OSM's woods), along
+# a spot's view (100–500 m, its direction ±15°) or, for a sight looked at, around it (within 300 m). Up
+# to FOREST_FREE nothing; all forest takes FOREST_PENALTY off the score (floor 3: wooded humps go).
+FOREST_FREE = 0.3
+FOREST_PENALTY = 4.0
 # the site's shards: about this many spots each (src/discover.ts loads one per pick)
 SHARD_SPOTS = 120
 # landscapes named on the card: parks, valleys, ranges (not planning regions or small protection zones)
@@ -345,6 +352,8 @@ def want_way(t) -> str | None:
         return 'water'
     if g('landuse') == 'vineyard':
         return 'vineyard'
+    if g('landuse') == 'forest' or g('natural') == 'wood':
+        return 'forest'
     name = g('name') or ''
     if name and not NOT_LAND.search(name):
         if g('boundary') == 'national_park' or g('boundary') == 'protected_area' and PARK.search(name + ' ' + (g('protection_title') or '')):
@@ -366,7 +375,9 @@ def want_rel(t) -> str | None:
         return None
     if g('type') == 'waterway':
         return 'river' if g('waterway') == 'river' and g('name') else None
-    return want_way(t) if want_way(t) in ('spot', 'water', 'land', 'vineyard') else None
+    if g('boundary') == 'administrative' and g('admin_level') == '2' and g('ISO3166-1') == 'DE':
+        return 'country'
+    return want_way(t) if want_way(t) in ('spot', 'water', 'land', 'vineyard', 'forest') else None
 
 
 def rings(members: list[int], shapes: Shapes) -> list[np.ndarray]:
@@ -500,6 +511,23 @@ def view(terrain: Terrain, water: np.ndarray, lon: np.ndarray, lat: np.ndarray, 
     return relief, di * 360 / DIRS, drop[rows, di], wsum[rows, di], open_dir, h0
 
 
+def read_lists(here: str):
+    """The hand-picked spots (discover-featured.tsv: rows of id, kind, name, lat, lon, look, alt) and the denied ids (discover-deny.tsv)."""
+    def rows(name):
+        path = os.path.join(here, name)
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding='utf-8') as fh:
+            return [line.rstrip('\n').split('\t') for line in fh if line.strip() and not line.startswith('#')]
+    featured = []
+    for r in rows('discover-featured.tsv'):
+        r += [''] * (8 - len(r))
+        fid, kind, name, la, lo, look, alt = r[:7]
+        featured.append({'id': fid, 'kind': kind, 'name': name, 'lat': float(la) if la else None, 'lon': float(lo) if lo else None,
+                         'look': float(look) if look else None, 'alt': float(alt) if alt else None})
+    return featured, {r[0] for r in rows('discover-deny.tsv')}
+
+
 def fnv1a(s: str) -> int:
     """32-bit FNV-1a of a string's UTF-8 bytes (src/discover.ts has the same, to find a spot's shard)."""
     h = 0x811C9DC5
@@ -543,7 +571,7 @@ def facts(kind: str, t: dict, ex: dict, ground: float) -> dict:
     return {}
 
 
-def write_site(out: str, pbf: str, spots: list):
+def write_site(out: str, pbf: str, spots: list, featured: list[str]):
     """
     The spots for the site (FORMAT.md, "Scenic spots"): index.json, and per kind its spots in shards of
     about SHARD_SPOTS, a spot in shard fnv1a(id) mod the kind's shard count. A new build each time; the
@@ -565,6 +593,11 @@ def write_site(out: str, pbf: str, spots: list):
                 rec[key] = v
         rec.update(facts(kind, t, ex, float(h)))
         by_kind[kind].append(rec)
+    # the hand-picked in a file of their own too, in the file's order (the start page draws from it first)
+    order = {fid: j for j, fid in enumerate(featured)}
+    picked = sorted(({**r, 'kind': k} for k, recs in by_kind.items() for r in recs if r['id'] in order), key=lambda r: order[r['id']])
+    with open(os.path.join(root, build, 'featured.json'), 'w', encoding='utf-8') as fh:
+        json.dump({'spots': picked}, fh, ensure_ascii=False, separators=(',', ':'))
     kinds = {}
     for kind, recs in sorted(by_kind.items()):
         n = max(1, math.ceil(len(recs) / SHARD_SPOTS))
@@ -575,7 +608,7 @@ def write_site(out: str, pbf: str, spots: list):
             with open(os.path.join(root, build, f'{kind}-{j}.json'), 'w', encoding='utf-8') as fh:
                 json.dump({'spots': sh}, fh, ensure_ascii=False, separators=(',', ':'))
         kinds[kind] = {'count': len(recs), 'shards': n}
-    index = {'format': 1, 'build': build, 'extract': os.path.basename(pbf), 'extractDate': extract_date, 'kinds': kinds,
+    index = {'format': 1, 'build': build, 'extract': os.path.basename(pbf), 'extractDate': extract_date, 'kinds': kinds, 'featured': len(picked),
              'attribution': '© OpenStreetMap contributors (ODbL); elevation: AWS Terrain Tiles; fame: Wikidata (CC0)'}
     with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
         json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
@@ -639,7 +672,10 @@ def main():
     water_img = Image.new('L', (W, H))
     road_img = Image.new('L', (W, H))
     vine_img = Image.new('L', (W, H))
+    forest_img = Image.new('L', (W, H))
+    country_img = Image.new('L', (W // 2 + 1, H // 2 + 1))
     wd, rd, vd = ImageDraw.Draw(water_img), ImageDraw.Draw(road_img), ImageDraw.Draw(vine_img)
+    fd, cd = ImageDraw.Draw(forest_img), ImageDraw.Draw(country_img)
     lakes = []  # (ring, area, tags, id)
     rivers = []  # (line, tags, id)
     coast = []
@@ -667,6 +703,8 @@ def main():
             draw_line(rd, pts, 255, 5)
         elif why == 'vineyard' and closed:
             draw_poly(vd, pts, 255)
+        elif why == 'forest' and closed:
+            draw_poly(fd, pts, 255)
         elif why == 'land':
             if closed:
                 lands.append((area_m2(pts), t, pts, True))
@@ -687,11 +725,17 @@ def main():
                     lakes.append((ring, ar, t, f'r{rid}'))
             elif why == 'vineyard':
                 draw_poly(vd, ring, 255)
+            elif why == 'forest':
+                draw_poly(fd, ring, 255)
+            elif why == 'country':
+                draw_poly(cd, ring, 255, scale=2)
             elif why == 'land':
                 lands.append((ar, t, ring, True))
     water = np.asarray(water_img)
     roads = np.asarray(road_img)
     vines = np.asarray(vine_img)
+    forest = np.asarray(forest_img)
+    germany = np.asarray(country_img)
     # landscapes: the largest drawn first, so the smallest one around a point is the one read
     lands.sort(key=lambda x: -x[0])
     land_img = Image.new('I', (W // 2 + 1, H // 2 + 1))
@@ -769,12 +813,25 @@ def main():
     for by, bx in zip(*np.nonzero(vb >= 1 / 3)):
         lon, lat = LON0 + (bx * 5 + 2.5) / KX, LAT0 - (by * 5 + 2.5) / KY
         cands.append((f'v{bx}_{by}', 'vineyard', lon, lat, {}, None, {'share': float(vb[by, bx])}))
-    log(f'candidates: {len(cands)} {collections.Counter(c[1] for c in cands)}')
+    # hand-picked spots of their own (no OSM feature to start from)
+    featured, denied = read_lists(os.path.dirname(os.path.abspath(__file__)))
+    for f in featured:
+        if not f['id']:
+            f['id'] = 'f-' + re.sub(r'\W+', '-', unicodedata.normalize('NFKD', f['name']).encode('ascii', 'ignore').decode().lower()).strip('-')
+            cands.append((f['id'], f['kind'], f['lon'], f['lat'], {'name': f['name']}, f['look'], {'old': 0, 'area': 1e6, 'share': 1.0}))
+    log(f'candidates: {len(cands)} {collections.Counter(c[1] for c in cands)}; {len(featured)} hand-picked, {len(denied)} denied')
 
     # the terrain where they are, and the view
     lon = np.array([c[2] for c in cands])
     lat = np.array([c[3] for c in cands])
     inside = (lon > LON0) & (lon < LON1) & (lat > LAT1) & (lat < LAT0)
+    # only in Germany (the map covers only it for now): its border from OSM, where it was read
+    if germany.any():
+        gx = np.clip(((lon - LON0) * KX / 2).astype(int), 0, germany.shape[1] - 1)
+        gy = np.clip(((LAT0 - lat) * KY / 2).astype(int), 0, germany.shape[0] - 1)
+        inside &= germany[gy, gx] > 0
+    else:
+        log('  no border of Germany read: the box only')
     terrain = Terrain(a.cache)
     fx, fy = tile_xy(lon[inside], lat[inside], TERRAIN_ZOOM)
     need = set()
@@ -815,6 +872,31 @@ def main():
         q = qid(c[4])
         if q in info and (not info[q][0] or (c[4].get('name') and not same_place(c[4]['name'], info[q][1]))):
             wrong.add(c[0].split('.')[0])
+
+    # forest in view (FOREST_FREE): along the view for spots seen from, around the sight for those looked at
+    woods = np.zeros(n, np.float32)
+    at_sight = np.array([POSE[c[1]][0] > 0 for c in cands])
+    k_m = math.pi / 180 * R
+    cos_lat = np.cos(np.radians(lat))
+    d = np.arange(100, 501, 100, dtype=np.float64)
+    ang = np.radians(look.astype(np.float64))[:, None, None] + np.radians(np.array([-15.0, 0.0, 15.0]))[None, :, None]
+    sl = lat[:, None, None] + np.cos(ang) * d[None, None, :] / k_m
+    so = lon[:, None, None] + np.sin(ang) * d[None, None, :] / (k_m * cos_lat[:, None, None])
+    ring = [(dx, dy) for dx in range(-3, 4) for dy in range(-3, 4) if 0 < dx * dx + dy * dy <= 9]
+    dl = lat[:, None] + np.array([dy for _, dy in ring])[None, :] * 100 / k_m
+    do = lon[:, None] + np.array([dx for dx, _ in ring])[None, :] * 100 / (k_m * cos_lat[:, None])
+
+    def share(la_, lo_):
+        x_, y_ = px(lo_, la_)
+        x_, y_ = np.clip(x_.astype(int), 0, W - 1), np.clip(y_.astype(int), 0, H - 1)
+        land = water[y_, x_] == 0
+        f = (forest[y_, x_] > 0) & land
+        ax = tuple(range(1, f.ndim))
+        return f.sum(axis=ax) / np.maximum(1, land.sum(axis=ax))
+
+    woods[~at_sight] = share(sl[~at_sight], so[~at_sight])
+    woods[at_sight] = share(dl[at_sight], do[at_sight])
+    log(f'  forest in view: {np.mean(woods[inside] > 0.7) * 100:.0f} % of the candidates mostly forest')
 
     # scores
     x, y = px(lon, lat)
@@ -858,10 +940,12 @@ def main():
             s = 1 + 0.6 * nota + (1.5 if t.get('man_made') == 'lighthouse' else 0)
         if motorway[i]:
             s -= 5 if kind == 'bridge' else 2  # motorway viaducts aren't sights
+        # forest in view: where it's most of what's seen, treetops are all there is
+        s -= FOREST_PENALTY * max(0.0, float(woods[i]) - FOREST_FREE) / (1 - FOREST_FREE)
         if not inside[i]:
             s = -99
         score[i] = s
-        parts.append(f'nota={nota:g} relief={rf:.0f} drop={dr:.1f} water={wt:.0f}{" motorway" if motorway[i] else ""}')
+        parts.append(f'nota={nota:g} relief={rf:.0f} drop={dr:.1f} water={wt:.0f} forest={woods[i]:.2f}{" motorway" if motorway[i] else ""}')
 
     # duplicates and sampled points, best first (see DUP_M)
     order = np.argsort(-score)
@@ -901,7 +985,17 @@ def main():
         if score[i] >= FLOOR and rank[kind] < KIND_KEEP * per_kind[kind]:
             best.append(i)
         rank[kind] += 1
-    kept_i = best
+    # the hand-picked always (once each); the denied never
+    fid = {f['id'] for f in featured}
+    have = {cands[i][0] for i in best}
+    for i, c in enumerate(cands):
+        if c[0] in fid and c[0] not in have and inside[i]:
+            best.append(i)
+            have.add(c[0])
+    kept_i = [i for i in best if cands[i][0] not in denied and cands[i][0].split('.')[0] not in denied]
+    missing = fid - {cands[i][0] for i in kept_i}
+    if missing:
+        log(f'  hand-picked not found: {sorted(missing)}')
     per_kind = collections.Counter(cands[i][1] for i in kept_i)
     log(f'kept {len(kept_i)}: {per_kind}')
     # every candidate in Germany scoring over 1, for tuning: kept or not
@@ -976,6 +1070,18 @@ def main():
         hd = cands[i][6].get('along')
         if hd is not None:  # along the river, the way nearer its best view
             pose_look[n_] = hd if math.cos(math.radians(hd - view_look[n_])) >= 0 else (hd + 180) % 360
+    # the hand-picked: where the file says otherwise, as it says (a spot of its own: all of it)
+    by_id = {f['id']: f for f in featured}
+    for n_, i in enumerate(kept_i):
+        f = by_id.get(cands[i][0])
+        if not f:
+            continue
+        if f['lat'] is not None:
+            at_lat[n_], at_lon[n_] = f['lat'], f['lon']
+        if f['look'] is not None:
+            pose_look[n_] = f['look']
+        if f['alt'] is not None:
+            alt[n_] = f['alt']
 
     rows = []
     with_land = 0
@@ -998,7 +1104,7 @@ def main():
 
     if a.out:
         write_site(a.out, a.pbf, [(cands[i], score[i], at_lat[n_], at_lon[n_], pose_look[n_], alt[n_], rows[n_], ground[i])
-                                  for n_, i in enumerate(kept_i)])
+                                  for n_, i in enumerate(kept_i)], [f['id'] for f in featured])
 
     # report
     with open(os.path.join(a.report, 'report.txt'), 'w', encoding='utf-8') as fh:
