@@ -30,13 +30,16 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 import osmium
+from PIL import Image, ImageDraw
 
 from discover import qid, sitelinks
 import numpy as np
@@ -671,6 +674,239 @@ def census(folder: str) -> dict[str, list]:
     return rows
 
 
+# Geology (E3.5): the BGR's GÜK250 (© BGR, Hannover; GeoNutzV: free, the source note shown with what's
+# drawn from it, marked as changed). EPSG:25832, UTM 32N on GRS80: forward and inverse after Krüger's series.
+_N = 1 / 298.257222101 / (2 - 1 / 298.257222101)
+_AA = _A / (1 + _N) * (1 + _N ** 2 / 4 + _N ** 4 / 64)
+_ALPHA = (_N / 2 - 2 * _N ** 2 / 3 + 5 * _N ** 3 / 16, 13 * _N ** 2 / 48 - 3 * _N ** 3 / 5, 61 * _N ** 3 / 240)
+_BETA = (_N / 2 - 2 * _N ** 2 / 3 + 37 * _N ** 3 / 96, _N ** 2 / 48 + _N ** 3 / 15, 17 * _N ** 3 / 480)
+_DELTA = (2 * _N - 2 * _N ** 2 / 3 - 2 * _N ** 3, 7 * _N ** 2 / 3 - 8 * _N ** 3 / 5, 56 * _N ** 3 / 15)
+_K0, _L0 = 0.9996, math.radians(9)
+
+
+def utm32(lat: float, lon: float) -> tuple[float, float]:
+    """(lat, lon) degrees as EPSG:25832 (east, north) metres."""
+    phi, lam = math.radians(lat), math.radians(lon) - _L0
+    s = math.sin(phi)
+    t = math.sinh(math.atanh(s) - 2 * math.sqrt(_N) / (1 + _N) * math.atanh(2 * math.sqrt(_N) / (1 + _N) * s))
+    xi, eta = math.atan2(t, math.cos(lam)), math.atanh(math.sin(lam) / math.sqrt(1 + t * t))
+    e = eta + sum(a * math.cos(2 * j * xi) * math.sinh(2 * j * eta) for j, a in enumerate(_ALPHA, 1))
+    n = xi + sum(a * math.sin(2 * j * xi) * math.cosh(2 * j * eta) for j, a in enumerate(_ALPHA, 1))
+    return 500000 + _K0 * _AA * e, _K0 * _AA * n
+
+
+def utm32_inv(east: float, north: float) -> tuple[float, float]:
+    """EPSG:25832 metres as (lat, lon) degrees."""
+    xi, eta = north / (_K0 * _AA), (east - 500000) / (_K0 * _AA)
+    xi2 = xi - sum(b * math.sin(2 * j * xi) * math.cosh(2 * j * eta) for j, b in enumerate(_BETA, 1))
+    eta2 = eta - sum(b * math.cos(2 * j * xi) * math.sinh(2 * j * eta) for j, b in enumerate(_BETA, 1))
+    chi = math.asin(math.sin(xi2) / math.cosh(eta2))
+    phi = chi + sum(d * math.sin(2 * j * chi) for j, d in enumerate(_DELTA, 1))
+    return math.degrees(phi), math.degrees(_L0 + math.atan2(math.sinh(eta2), math.cos(xi2)))
+
+
+def shapes(path: str):
+    """A shapefile's (types 3 and 5: lines, polygons) parts, as lists of (x, y), with each record's number."""
+    with open(path, 'rb') as fh:
+        fh.seek(100)
+        i = 0
+        while True:
+            head = fh.read(8)
+            if len(head) < 8:
+                return
+            size = struct.unpack('>i', head[4:])[0] * 2
+            rec = fh.read(size)
+            kind = struct.unpack('<i', rec[:4])[0]
+            if kind in (3, 5):
+                nparts, npts = struct.unpack('<ii', rec[36:44])
+                starts = list(struct.unpack(f'<{nparts}i', rec[44:44 + 4 * nparts])) + [npts]
+                xy = np.frombuffer(rec, '<f8', npts * 2, 44 + 4 * nparts).reshape(-1, 2)
+                yield i, [xy[starts[k]:starts[k + 1]] for k in range(nparts)]
+            i += 1
+
+
+def dbf(path: str) -> list[dict]:
+    """A dBASE table's rows (as text)."""
+    with open(path, 'rb') as fh:
+        n, hl, rl = struct.unpack('<IHH', fh.read(12)[4:12])
+        fh.seek(32)
+        fields = []
+        while (d := fh.read(32))[0] != 0x0D:
+            fields.append((d[:11].split(b'\0')[0].decode(), d[16]))
+        fh.seek(hl)
+        out = []
+        for _ in range(n):
+            r, pos, row = fh.read(rl), 1, {}
+            for k, ln in fields:
+                row[k] = r[pos:pos + ln].decode('utf-8', 'replace').strip()
+                pos += ln
+            out.append(row)
+        return out
+
+
+def xlsx(path: str) -> list[dict]:
+    """A spreadsheet's first sheet: rows by their first row's names."""
+    z = zipfile.ZipFile(path)
+    ss = [html.unescape(''.join(re.findall(r'<t[^>]*>(.*?)</t>', si, re.S)))
+          for si in re.findall(r'<si>(.*?)</si>', z.read('xl/sharedStrings.xml').decode('utf-8'), re.S)]
+    sheet = sorted(n for n in z.namelist() if n.startswith('xl/worksheets/sheet'))[0]
+    rows = []
+    for r in re.findall(r'<row[^>]*>(.*?)</row>', z.read(sheet).decode('utf-8'), re.S):
+        row = {}
+        for ref, attrs, body in re.findall(r'<c r="([A-Z]+)\d+"([^>]*)>(.*?)</c>', r, re.S):
+            v = re.search(r'<v>(.*?)</v>', body, re.S)
+            row[ref] = ss[int(v.group(1))] if v and 't="s"' in attrs else html.unescape(v.group(1)) if v else ''
+        rows.append(row)
+    names = rows[0]
+    return [{names.get(k, k): v for k, v in r.items()} for r in rows[1:]]
+
+
+# when an age's span began, in years (the ICS chart's boundaries; the first name found in the text counts)
+AGE_START = [('holozän', 11700), ('weichsel', 115000), ('eem', 130000), ('saale', 300000), ('holstein', 340000), ('elster', 480000),
+             ('pleistozän', 2.58e6), ('quartär', 2.58e6), ('pliozän', 5.33e6), ('miozän', 23.03e6), ('neogen', 23.03e6),
+             ('oligozän', 33.9e6), ('eozän', 56e6), ('paläozän', 66e6), ('paläogen', 66e6), ('tertiär', 66e6),
+             ('oberkreide', 100.5e6), ('unterkreide', 145e6), ('kreide', 145e6), ('malm', 161.5e6), ('oberjura', 161.5e6),
+             ('dogger', 174.7e6), ('mitteljura', 174.7e6), ('lias', 201.4e6), ('unterjura', 201.4e6), ('jura', 201.4e6),
+             ('keuper', 237e6), ('muschelkalk', 247.2e6), ('buntsandstein', 251.9e6), ('trias', 251.9e6),
+             ('zechstein', 259.5e6), ('rotliegend', 298.9e6), ('perm', 298.9e6), ('oberkarbon', 323.2e6),
+             ('unterkarbon', 358.9e6), ('karbon', 358.9e6), ('oberdevon', 382.7e6), ('mitteldevon', 393.3e6),
+             ('unterdevon', 419.2e6), ('devon', 419.2e6), ('silur', 443.8e6), ('ordovizium', 485.4e6),
+             ('kambrium', 538.8e6), ('proterozoikum', 2500e6), ('präkambrium', 2500e6),
+             # (the stages, as the GÜK250 names them in German)
+             ('gelasium', 2.58e6), ('piacenzium', 3.6e6), ('zancleum', 5.33e6), ('messinium', 7.25e6), ('tortonium', 11.63e6),
+             ('serravallium', 13.82e6), ('langhium', 15.97e6), ('burdigalium', 20.44e6), ('aquitanium', 23.03e6),
+             ('chattium', 27.82e6), ('rupelium', 33.9e6), ('priabonium', 37.71e6), ('bartonium', 41.2e6), ('lutetium', 47.8e6),
+             ('ypresium', 56e6), ('thanetium', 59.2e6), ('selandium', 61.6e6), ('danium', 66e6), ('maastrichtium', 72.1e6),
+             ('campanium', 83.6e6), ('santonium', 86.3e6), ('coniacium', 89.8e6), ('turonium', 93.9e6), ('cenomanium', 100.5e6),
+             ('albium', 113e6), ('aptium', 121.4e6), ('barremium', 125.77e6), ('hauterivium', 132.6e6), ('valanginium', 139.8e6),
+             ('berriasium', 145e6), ('tithonium', 149.2e6), ('kimmeridgium', 154.8e6), ('oxfordium', 161.5e6), ('callovium', 165.3e6),
+             ('bathonium', 168.2e6), ('bajocium', 170.9e6), ('aalenium', 174.7e6), ('toarcium', 184.2e6), ('pliensbachium', 192.9e6),
+             ('sinemurium', 199.5e6), ('hettangium', 201.4e6), ('rhätium', 208.5e6), ('norium', 227e6), ('karnium', 237e6),
+             ('ladinium', 242e6), ('anisium', 247.2e6), ('olenekium', 251.2e6), ('induum', 251.9e6), ('lopingium', 259.5e6),
+             ('guadalupium', 274.4e6), ('cisuralium', 298.9e6), ('gzhelium', 303.7e6), ('kasimovium', 307e6), ('moskovium', 315.2e6),
+             ('baschkirium', 323.2e6), ('pennsylvanium', 323.2e6), ('serpukhovium', 330.9e6), ('viséum', 346.7e6), ('visé', 346.7e6),
+             ('tournaisium', 358.9e6), ('mississippium', 358.9e6), ('stefanium', 307e6), ('westfalium', 315e6), ('namurium', 330e6),
+             ('famennium', 372.2e6), ('frasnium', 382.7e6), ('givetium', 387.7e6), ('eifelium', 393.3e6), ('emsium', 407.6e6),
+             ('pragium', 410.8e6), ('lochkovium', 419.2e6), ('pridolium', 423e6), ('ludlow', 427.4e6), ('wenlock', 433.4e6),
+             ('llandovery', 443.8e6), ('tremadocium', 485.4e6), ('neoproterozoikum', 1000e6),
+             # (the Alps' ice ages and the north's stages and complexes, the other spellings)
+             ('spätwürm', 19000), ('hochwürm', 30000), ('würm', 115000), ('riß', 300000), ('riss', 300000), ('mindel', 480000),
+             ('günz', 800000), ('donau', 1.8e6), ('biber', 2.4e6), ('mecklenburger', 15000), ('pommersch', 18000),
+             ('frankfurter', 20000), ('brandenburger', 24000), ('alleröd', 13900), ('grönlandium', 11700), ('meghalayium', 4200),
+             ('warthe', 150000), ('drenthe', 200000), ('cromer', 850000), ('menap', 1.2e6), ('eburon', 1.6e6), ('tegelen', 2.0e6),
+             ('prätegelen', 2.4e6), ('calabrium', 1.8e6), ('ionium', 774000), ('mittelpleistozän', 774000), ('oberpleistozän', 129000),
+             ('indusium', 251.9e6), ('asselium', 298.9e6), ('sakmarium', 293.5e6), ('artinskium', 290.1e6), ('kungurium', 283.5e6),
+             ('roadium', 274.4e6), ('bashkirium', 323.2e6), ('barrêmium', 125.77e6), ('ediacarium', 635e6), ('terreneuvium', 538.8e6),
+             ('furongium', 497e6), ('floium', 477.7e6), ('paläozoikum', 538.8e6)]
+
+
+def age_start(text: str) -> float | None:
+    """When the age a text names began (years): the name of the chart's found first in it."""
+    t, best = text.lower(), None
+    for k, y in AGE_START:
+        i = t.find(k)
+        if i >= 0 and (best is None or i < best[0] or (i == best[0] and len(k) > best[2])):
+            best = (i, y, len(k))
+    return best[1] if best else None
+GEO_PX = 200
+# a cell's grid: this many degrees a step (~280 × 270 m at 52° N)
+GEO_DLAT, GEO_DLON = 0.0025, 0.004
+ICE = {'82': 'weichsel', '83': 'saale', '84': 'elster'}
+
+
+def geology(folder: str, cache: str) -> dict | None:
+    """The GÜK250's units as a raster in UTM (200 m; cached), their legend, and the glaciations' limits as lines (lat/lon)."""
+    base = os.path.join(folder, 'GUEK250', 'shape_v03')
+    if not os.path.isdir(base):
+        log(f'  geology: {base} missing (download.bgr.de/bgr/geologie/GUEK250/shp/GUEK250.zip)')
+        return None
+    pet = {r['pet_id']: r for r in xlsx(os.path.join(base, 'guek250_petrographie_v03.xlsx'))}
+    gen = {r['gen_id']: r for r in xlsx(os.path.join(base, 'guek250_genese_v03.xlsx'))}
+    strat = {r['strat_id']: r for r in xlsx(os.path.join(base, 'guek250_stratigraphie_v03.xlsx'))}
+    rows = dbf(os.path.join(base, 'guek250_Basislayer_poly_v03.dbf'))
+    units: dict[tuple, int] = {}
+    legend = [None]
+    of_rec = []
+    for r in rows:
+        key = (r['pet_id'], r['gen_id'], r['strat_id'])
+        if key not in units:
+            units[key] = len(legend)
+            p, g, st = pet.get(key[0], {}), gen.get(key[1], {}), strat.get(key[2], {})
+            # (when it began: its start's name, else its whole span's)
+            start = age_start(st.get('alter_anfang') or '') or age_start(st.get('alter_gesamt') or '') or age_start(st.get('leg_alter_gesamt_text') or '')
+            legend.append({k: v for k, v in (
+                ('rock', both({'de': p.get('klartext_kurz'), 'en': p.get('inspire_material_gesamt')})),
+                ('how', both({'de': g.get('legtxt_stat') or g.get('petrogen_text'), 'en': ', '.join(filter(None, (g.get('inspire_process_1'), g.get('inspire_environment_1'))))})),
+                ('age', both({'de': st.get('leg_alter_gesamt_text') or st.get('alter_gesamt'), 'en': st.get('inspire_age_gesamt')})),
+                ('since', start)) if v})
+        of_rec.append(units[key])
+    raster_path = os.path.join(cache, 'explore-geology.npy')
+    x0, y0, x1, y1 = 280000, 5235000, 922000, 6105000
+    w, h = (x1 - x0) // GEO_PX, (y1 - y0) // GEO_PX
+    if os.path.exists(raster_path):
+        raster = np.load(raster_path)
+    else:
+        log(f'  geology: drawing {len(rows)} polygons ({w} × {h} px)')
+        img = Image.new('I', (w, h), 0)
+        draw = ImageDraw.Draw(img)
+        # (outer rings and holes alike filled: a hole is another unit's polygon, drawn after or before it; the
+        # smallest last so islands stay)
+        polys = []
+        for i, parts in shapes(os.path.join(base, 'guek250_Basislayer_poly_v03.shp')):
+            for ring in parts:
+                polys.append((float(rows[i].get('Shape_STAr') or 0), of_rec[i], ring))
+        polys.sort(key=lambda p: -p[0])
+        for _, u, ring in polys:
+            pts = [((x - x0) / GEO_PX, (y1 - y) / GEO_PX) for x, y in ring]
+            if len(pts) >= 3:
+                draw.polygon(pts, fill=u)
+        raster = np.asarray(img, dtype=np.int32).astype(np.uint16)
+        np.save(raster_path, raster)
+    ice_rows = dbf(os.path.join(base, 'guek250_Eisrandlagen_line_v03.dbf'))
+    ice = []
+    for i, parts in shapes(os.path.join(base, 'guek250_Eisrandlagen_line_v03.shp')):
+        kind = ICE.get(ice_rows[i].get('GEO_LINE', ''))
+        if not kind:
+            continue
+        for part in parts:
+            ll = np.array([utm32_inv(x, y)[::-1] for x, y in part])
+            ice.append({'kind': kind, 'pts': simplify(ll, 50)})
+    log(f'  geology: {len(legend) - 1} units, {len(ice)} glaciation limit lines')
+    return {'raster': raster, 'origin': (x0, y1), 'legend': legend, 'ice': ice}
+
+
+def geology_cell(geo: dict, key: str) -> dict | None:
+    """A cell's geology: its grid (row by row, runs of [unit, length]) over its tile, and its units' legend."""
+    x, y = map(int, key.split('-'))
+    n = 2 ** CELL_ZOOM
+    lon0, lon1 = x / n * 360 - 180, (x + 1) / n * 360 - 180
+    lat1 = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+    lat0 = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + 1) / n))))
+    r, (ox, oy) = geo['raster'], geo['origin']
+    rows, local, legend = [], {}, []
+    lat = lat1 - GEO_DLAT / 2
+    while lat > lat0:
+        run, lon = [], lon0 + GEO_DLON / 2
+        while lon < lon1:
+            e, nn = utm32(lat, lon)
+            px, py = int((e - ox) / GEO_PX), int((oy - nn) / GEO_PX)
+            u = int(r[py, px]) if 0 <= py < r.shape[0] and 0 <= px < r.shape[1] else 0
+            if u and u not in local:
+                local[u] = len(legend) + 1
+                legend.append(geo['legend'][u])
+            v = local.get(u, 0)
+            if run and run[-2] == v:
+                run[-1] += 1
+            else:
+                run += [v, 1]
+            lon += GEO_DLON
+        rows.append(run)
+        lat -= GEO_DLAT
+    if not legend:
+        return None
+    return {'lat': round(lat1, 6), 'lon': round(lon0, 6), 'dlat': GEO_DLAT, 'dlon': GEO_DLON, 'rows': rows, 'units': legend}
+
+
 NOT_PHOTO = re.compile(r'(?i)karte|map|logo|wappen|coat_of_arms|flag|flagge|locator|lageplan|grundriss|plan_|signature|unterschrift|icon|symbol|diagram')
 
 
@@ -691,6 +927,92 @@ def article_photos(titles: list[str], lang: str, cache: str) -> dict[str, list[s
             out[back.get(pg['title'], pg['title'])] = [f for f in files if re.search(r'(?i)\.jpe?g$', f) and not NOT_PHOTO.search(f)][:GALLERY + 1]
         return out
     return cached(os.path.join(cache, f'explore-{lang}photos.jsonl'), titles, 10, fetch, every=100)
+
+
+# Historical photos (E3.5) of the towns this big: from their Commons category's history, historic images,
+# postcards and decades (before 1970), JPEGs that are photos or postcards of places (not coins, stamps,
+# maps, documents, a postcard's back)
+OLD_POP = 5000
+OLD_CAT = re.compile(r'(?i)^Category:(History of|Historical images of|Historic views of|Postcards of|Old photographs of|Historical photographs of) |in the (18[4-9]0|19[0-6]0)s$|^Category:\S.* in (18[4-9]\d|19[0-6]\d)$')
+NOT_OLD = re.compile(r'(?i)\b(m(ü|ue)nze|coin|stamp|briefmarke|banknote|notgeld|\d+ ?(pf|mk|mark)\b|map|karten?\b|plan\b|wappen|coat of arms|'
+                     r'urkunde|document|exlibris|ex libris|back\b|r(ü|ue)ckseite|revers|signature|siegel|seal|medal|medaille)')
+
+
+def old_photos(cats: list[str], cache: str) -> dict[str, list[str] | None]:
+    """Up to GALLERY old photos per town's Commons category (its history's subcategories, then their files)."""
+    def members(title: str, kind: str, n: int) -> list[str]:
+        d = get_json('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode({
+            'action': 'query', 'format': 'json', 'formatversion': 2, 'list': 'categorymembers', 'cmtitle': title, 'cmtype': kind,
+            'cmlimit': n, 'maxlag': 5}))
+        return [m['title'] for m in d.get('query', {}).get('categorymembers', [])]
+
+    def fetch(batch):
+        out = {}
+        for cat in batch:
+            subs = [t for t in members('Category:' + cat, 'subcat', 500) if OLD_CAT.search(t)]
+            # (the history's own subcategories too: "History of X" holds "X in the 1920s")
+            for t in list(subs):
+                if t.startswith('Category:History of'):
+                    subs += [u for u in members(t, 'subcat', 500) if OLD_CAT.search(u) and u not in subs]
+            files: list[str] = []
+            for t in sorted(subs, key=lambda t: ('History of' in t, t))[:4]:
+                for f in members(t, 'file', 40):
+                    name = f[5:].replace(' ', '_')
+                    if re.search(r'(?i)\.jpe?g$', name) and not NOT_OLD.search(name.replace('_', ' ')) and name not in files:
+                        files.append(name)
+                if len(files) >= GALLERY * 2:
+                    break
+            out[cat] = files[:GALLERY]
+        return out
+    return cached(os.path.join(cache, 'explore-old.jsonl'), cats, 1, fetch, every=100)
+
+
+# Orchards and vineyards (E3.5): OSM's areas of half a hectare or more, with what grows there as tagged
+PLANT_MIN_M2 = 5000
+TREES = {'apple_trees', 'pear_trees', 'cherry_trees', 'plum_trees', 'walnut_trees', 'peach_trees', 'apricot_trees',
+         'hazel_plants', 'berry_plants', 'quince_trees', 'mirabelle_trees', 'chestnut_trees', 'olive_trees'}
+
+
+class Plants(osmium.SimpleHandler):
+    def __init__(self):
+        super().__init__()
+        self.areas: list[dict] = []
+
+    def area(self, a):
+        t = a.tags
+        kind = t.get('landuse')
+        if kind not in ('orchard', 'vineyard'):
+            return
+        for ring in a.outer_rings():
+            pts = np.array([(n.lon, n.lat) for n in ring if n.location.valid()])
+            if len(pts) < 4:
+                continue
+            m = pts * [111320 * math.cos(math.radians(pts[0, 1])), 110540]
+            area = abs(np.dot(m[:-1, 0], m[1:, 1]) - np.dot(m[1:, 0], m[:-1, 1])) / 2
+            if area < PLANT_MIN_M2:
+                continue
+            trees = [v for v in re.split(r'[;,]\s*', t.get('trees', '')) if v in TREES]
+            self.areas.append({k: v for k, v in (
+                ('id', f"{'w' if a.from_way() else 'r'}{a.orig_id()}"), ('kind', kind), ('name', t.get('name')),
+                ('meadow', 1 if t.get('orchard') == 'meadow_orchard' or 'streuobst' in t.get('name', '').lower() else None),
+                ('trees', trees or None), ('ha', round(area / 1e4, 1)), ('pts', simplify(pts, 15).round(6).tolist())) if v})
+
+
+def plants(pbf: str, cache: str) -> list[dict]:
+    """The orchards and vineyards (cached in cache/explore-plants.json.gz, read again when the extract is newer)."""
+    path = os.path.join(cache, 'explore-plants.json.gz')
+    if os.path.exists(path) and os.path.getmtime(path) > os.path.getmtime(pbf):
+        with gzip.open(path, 'rt', encoding='utf-8') as fh:
+            return json.load(fh)
+    filtered = os.path.join(cache, 'explore-plants.osm.pbf')
+    log('  plants: filtering the extract')
+    subprocess.run(['osmium', 'tags-filter', pbf, 'wr/landuse=orchard,vineyard', '-o', filtered, '--overwrite'], check=True)
+    h = Plants()
+    h.apply_file(filtered, locations=True, idx='flex_mem')
+    log(f'  plants: {len(h.areas)} orchards and vineyards of {PLANT_MIN_M2 / 1e4} ha or more')
+    with gzip.open(path, 'wt', encoding='utf-8') as fh:
+        json.dump(h.areas, fh)
+    return h.areas
 
 
 GALLERY = 4
@@ -779,7 +1101,7 @@ def credits(files: set[str], cache: str) -> dict[str, dict | None]:
         # (as a POST: fifty long file names don't fit in a URL, 414)
         d = get_json('https://commons.wikimedia.org/w/api.php', urllib.parse.urlencode({
             'action': 'query', 'format': 'json', 'formatversion': 2, 'prop': 'imageinfo', 'iiprop': 'extmetadata',
-            'iiextmetadatafilter': 'Artist|LicenseShortName', 'titles': '|'.join('File:' + f for f in batch), 'maxlag': 5}).encode())
+            'iiextmetadatafilter': 'Artist|LicenseShortName|DateTimeOriginal', 'titles': '|'.join('File:' + f for f in batch), 'maxlag': 5}).encode())
         q = d.get('query', {})
         back = {r['to']: r['from'] for r in q.get('normalized', [])}
         out = {}
@@ -790,6 +1112,8 @@ def credits(files: set[str], cache: str) -> dict[str, dict | None]:
             name = back.get(p['title'], p['title'])[5:]
             artist = strip_html(info.get('Artist', {}).get('value', ''))
             out[name] = {'a': artist[:80], 'lic': strip_html(info.get('LicenseShortName', {}).get('value', ''))}
+            if (y := re.search(r'\b(1[5-9]\d\d|20[0-2]\d)\b', strip_html(info.get('DateTimeOriginal', {}).get('value', '')))):
+                out[name]['y'] = int(y.group(1))
         return out
     return cached(os.path.join(cache, 'explore-credits.jsonl'), sorted(files), 50, fetch, every=200)
 
@@ -890,6 +1214,8 @@ def main():
     ap.add_argument('--refresh', action='store_true', help='read the extract again')
     ap.add_argument('--census', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.cache', 'zensus', 'km'),
                     help="Zensus 2022's 1 km grid CSVs (destatis.de, gitterdaten: unzipped)")
+    ap.add_argument('--geology', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.cache', 'geology'),
+                    help="the BGR's GÜK250 shapefiles (download.bgr.de/bgr/geologie/GUEK250/shp/GUEK250.zip, unzipped)")
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(a.report, exist_ok=True)
@@ -978,6 +1304,8 @@ def main():
     cats = sorted({c for q in best if links[q] >= GALLERY_FAME and (c := (facts.get(q) or {}).get('cat'))} |
                   {c for q in beyond if blinks.get(q, 0) >= GALLERY_FAME and (c := (facts.get(q) or {}).get('cat'))})
     gal = galleries(cats, a.cache)
+    old_cats = sorted({c for q in town_qs if ((facts.get(q) or {}).get('pop') or 0) >= OLD_POP and (c := (facts.get(q) or {}).get('cat'))})
+    old = old_photos(old_cats, a.cache)
     # (a category with only subcategories, as the most famous' often are: the photos its German article uses)
     thin = {q for q in set(best) | set(beyond) if (links.get(q) or blinks.get(q, 0)) >= GALLERY_FAME
             and len(gal.get((facts.get(q) or {}).get('cat') or '') or []) < 2 and ((facts.get(q) or {}).get('w') or {}).get('de')}
@@ -997,6 +1325,7 @@ def main():
     files = {v['img'] for lang in LANGS for v in texts[lang].values() if v and v.get('img')}
     files |= {f for q in set(best) | set(beyond) | town_qs | street_qs | born_qs | river_qs | route_qs if (f := (facts.get(q) or {}).get('img'))}
     files |= {f for v in gal.values() for f in (v or [])}
+    files |= {f for v in old.values() for f in (v or [])}
     creds = credits(files, a.cache)
 
     cells: dict[str, dict] = collections.defaultdict(lambda: {'sights': [], 'streets': {}, 'people': {}, 'rivers': [], 'waters': {}, 'towns': [],
@@ -1099,6 +1428,26 @@ def main():
                                                          ('len', it.get('len')), ('b', it.get('built')), ('x', text or None),
                                                          ('w', both(it.get('w'))), ('img', pic(it.get('img'), creds))) if v}
         counts['route ways'] += 1
+    # the GÜK250: each cell's grid of units, and the glaciations' limits
+    geo = geology(a.geology, a.cache)
+    if geo:
+        for key in list(cells):
+            if (g := geology_cell(geo, key)):
+                cells[key]['geology'] = g
+                counts['geology cells'] += 1
+        for line in geo['ice']:
+            x, y = tile_xy(line['pts'][:, 0], line['pts'][:, 1], CELL_ZOOM)
+            for key in {f'{int(i)}-{int(j)}' for i, j in zip(x, y)}:
+                if key in cells:
+                    cells[key].setdefault('ice', []).append({'kind': line['kind'], 'line': encode(line['pts'])})
+    # the orchards and vineyards, each in the cells its outline touches
+    for ar in plants(a.pbf, a.cache):
+        pts = np.array(ar['pts'])
+        x, y = tile_xy(pts[:, 0], pts[:, 1], CELL_ZOOM)
+        for key in {f'{int(i)}-{int(j)}' for i, j in zip(x, y)}:
+            if key in cells:
+                cells[key].setdefault('plants', []).append({**{k: v for k, v in ar.items() if k != 'pts'}, 'line': encode(pts)})
+        counts['orchards and vineyards'] += 1
     # Zensus 2022's square kilometres, each in its cell
     for row in census(a.census).values():
         cells[cells_of(row[1], row[0])]['census'].append(row)
@@ -1108,9 +1457,12 @@ def main():
         if not it:
             continue
         natives = [p for p in (person(q) for q, _ in (born.get(t['q']) or [])) if p][:6] or None
+        # (dated 1970 or later: a modern photo in a history category, or a reprint's upload date)
+        olds = [p for p in (pic(f, creds) for f in (old.get(it.get('cat') or '') or []) if not NOT_OLD.search(f.replace('_', ' '))) if p and p.get('y', 0) < 1970] or None
         rec = {k: v for k, v in (('n', t['name']), ('q', t['q']), ('place', t['place']), ('lat', round(t['lat'], 5)), ('lon', round(t['lon'], 5)),
                                  ('pop', it.get('pop')), ('first', it.get('first') or it.get('built')), ('d', both(it.get('d'))),
-                                 ('img', pic(it.get('img'), creds)), ('born', natives)) if v}
+                                 ('img', pic(it.get('img'), creds)), ('born', natives),
+                                 ('old', olds)) if v}
         cells[cells_of(t['lon'], t['lat'])]['towns'].append(rec)
         counts['towns'] += 1
 
@@ -1150,7 +1502,7 @@ def main():
                          if t['place'] == 'city' and ((facts.get(t['q']) or {}).get('pop') or 0) >= 100000), key=lambda c: -c[3])
         index = {'format': FORMAT, 'build': build, 'states': states, 'cities': cities, 'extract': os.path.basename(a.pbf), 'extractDate': osm['extractDate'],
                  'cellZoom': CELL_ZOOM, 'cells': sorted(cells), 'counts': dict(counts),
-                 'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0)'}
+                 'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0); GÜK250 © BGR, Hannover (GeoNutzV), verändert'}
         with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
             json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
         log(f'wrote {root}/{build}: {len(cells)} cells')

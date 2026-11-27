@@ -211,6 +211,15 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
   relations (a road's section without an item takes its ref's), 30 m simplified; and `routes`:
   `{ q: { kind, ref, n, d, len, b, x, w, img } }`: `road` or `railway`, the ref most of its sections
   have, the item's label, description, length (km), opened (`b`), the article's first sentences.
+- `geology`: `{ lat, lon, dlat, dlon, rows, units }`, the GÜK250 (© BGR, Hannover, GeoNutzV; changed)
+  over the tile: from its north-west corner, rows of `dlat` (0.0025°) and columns of `dlon` (0.004°),
+  each row as runs `[unit, length, …]` (unit 1-based into `units`, 0 none); a unit: `rock`, `how`,
+  `age` (Both), `since` (years ago it began). And `ice`: `[{ kind, line }]`, the `weichsel`, `saale`
+  and `elster` glaciations' limits.
+- `plants`: `[{ id, kind, name, meadow, trees, ha, line }]`, OSM's orchards and vineyards of 0.5 ha or
+  more touching the tile: `orchard` or `vineyard`, a meadow orchard (1), `trees` as tagged, the area,
+  the outline (15 m simplified).
+- `towns` also have `old`: up to 4 old photos (as `img`, with `y` the year where Commons has it).
 - `census`: `[[lat, lon, people, age, rent, owners, empty, built], …]`, Zensus 2022's square kilometres
   in the tile (© Destatis, dl-de/by-2-0): average age, net cold rent (€/m²), owners (%), empty homes
   (%), the decade most houses were built in (0 before 1919, 1 1919–1949, 2 1950s … 8 2010–2015, 9 2016
