@@ -162,3 +162,59 @@ its kind and ID find it.
 | `town` | the town it's near (GeoNames, larger ones from further) |
 | `tags` | what the day trips' details show, where tagged: `website`, `contact:website`, `opening_hours`, `phone`, `addr:*`, `wikipedia`, `description` |
 | `ele`, `height`, `year`, `area` | the card's one fact, where there is one: a summit's or viewpoint's height (m), a waterfall's (m), the year built, a lake's area (km²) |
+
+## Exploring: `explore/`
+
+From OpenStreetMap (© OpenStreetMap contributors, ODbL), Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and
+Wikimedia Commons (each image's own licence) by `explore.py`: the sights on the ground and the facts
+for the lines along the way (EXPLORE.md). Read by the game (`src/explore.ts`). Built by hand for now
+and uploaded with the map data (`npm run deploy-data` from `public/data/explore/`).
+
+`index.json` (the only file under a fixed name): `format` (1); `build`; `extract` and `extractDate`;
+`cellZoom` (10) and `cells` (`"x-y"` of the tiles that have a file); `counts`; `cities`: `[name, lat, lon, population]` of the cities of 100,000 or more, the largest first; `states`: per state's
+name (as the game's regions have it) its `q`, `pop`, `d` (description) and `capital`; `attribution`.
+
+`<build>/cell/<x>-<y>.json.gz`: gzipped JSON, everything in the z10 tile `x`, `y` (~25 × 16 km).
+Each build's files lie under `<build>/` and never change; a rebuild writes a new build and drops the
+old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Absent keys are empty.
+
+- `sights`: most famous first, each:
+
+| key | |
+|---|---|
+| `id` | `n`, `w` or `r` and the OSM ID |
+| `k` | the icon: `gone` (what once stood there), `church`, `castle`, `ruins`, `museum`, `monument`, `tower`, `mill`, `bridge`, `station`, `nature`, `park`, `leisure`, `building`, `viewpoint`, `sight` |
+| `f` | fame: the Wikipedias with an article (bot wikis not counted); 0 from OSM only |
+| `lat`, `lon` | where (a node, an area's centroid, a line's middle) |
+| `n`, `ne` | the name as tagged (else the item's label), and `name:en` where different |
+| `q` | the Wikidata item |
+| `d` | what it is: the item's description (Both) |
+| `b` | built: `{ y }` a year, `{ dec }` a decade, `{ c }` a century (negative: BC); P571, else OSM `start_date` |
+| `h` | height (m): P2048, else OSM `height` |
+| `a`, `s` | architects (Both each, P84), style (Both, P149) |
+| `u`, `li` | 1: UNESCO World Heritage; a listed monument (P1435) |
+| `x`, `w` | the article's first sentences (plain text, ≤ ~420 characters) and its title (Both) |
+| `img` | a picture: the article's free image, else the item's (P18): `f` the Commons file, `a` author, `lic` licence |
+| `g` | more pictures (as `img`), up to 4 from its Commons category (P373), for those with 5 or more articles |
+| `gone` | when it was demolished or ceased (P576), as `b` |
+| `beyond` | 1: from Wikidata only (an item with a coordinate and an article that no OSM feature carries; `id` is the item) |
+| `o` | what OSM says: `historic`, `heritage` (1), `ruins` (1), `architect`, `inscription`, `description` |
+
+- `streets`: `{ name: [q, …] }`, the streets in the tile with `name:etymology:wikidata`, and `people`:
+  `{ q: { l, d, born, died, w, img } }` whom (or what) they're named after (not towns: an item with a
+  population); `born` and `died` as `b` above.
+- `rivers`: `[{ n, q, kind, line }]`, rivers and canals (`kind: "canal"`) touching the tile, each way's
+  line simplified to 20 m (as the routes' lines: 1e-5°, first point then differences); and `waters`:
+  `{ q: { l, d, len, mouth, w } }`, length (km, P2043) and where it flows into (Both, P403).
+- `waters` also have `to` (where the mouth flows on, as Both, up to the sea: Elbe → Nordsee) and `img`.
+- `roads`: `[{ q, line }]`, the member ways of the Autobahnen', Bundesstraßen' and railway lines' route
+  relations (a road's section without an item takes its ref's), 30 m simplified; and `routes`:
+  `{ q: { kind, ref, n, d, len, b, x, w, img } }`: `road` or `railway`, the ref most of its sections
+  have, the item's label, description, length (km), opened (`b`), the article's first sentences.
+- `census`: `[[lat, lon, people, age, rent, owners, empty, built], …]`, Zensus 2022's square kilometres
+  in the tile (© Destatis, dl-de/by-2-0): average age, net cold rent (€/m²), owners (%), empty homes
+  (%), the decade most houses were built in (0 before 1919, 1 1919–1949, 2 1950s … 8 2010–2015, 9 2016
+  on); `null` where the census keeps it back.
+- `towns`: `[{ n, q, place, lat, lon, pop, first, d, img, born }]`, places with an item: population (P1082, the
+  latest), first mentioned (P1249, else P571), a picture (P18), and up to 6 people born there (P19, three
+  or more sitelinks, the best known first; each as `people`'s).

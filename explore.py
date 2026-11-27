@@ -1,0 +1,1161 @@
+#!/usr/bin/env python3
+"""
+Exploring on the ground (EXPLORE.md): the sights worth a name and a card (1), and the facts for the
+lines along the way (2): who a street is named after, the river crossed, the town entered.
+
+From OpenStreetMap (what's where: the `wikidata`, `heritage`, `historic` and `name:etymology:wikidata`
+tags), Wikidata (fame, facts, descriptions; CC0), Wikipedia (the first sentences of the article; CC BY-SA)
+and Wikimedia Commons (the article's image, its author and licence). Writes into --report:
+
+  sights.tsv   the sights kept, best first: id, q, kind, fame, lat, lon, name, description, year
+  report.txt   counts per kind, how many with text and image, the cells' sizes, run time
+
+and with --out the site's files (jobs/FORMAT.md, "Exploring"):
+
+  python explore.py --pbf ../.cache/tiles/europe_germany.osm.pbf --report out/explore
+  python explore.py --pbf ... --report out/explore --out ../public/data
+
+The extract is cut down first with `osmium tags-filter` (cache/explore-filtered.osm.pbf, ~350 MB, ~1 min)
+and read once into cache/explore-osm.json.gz; the Wikidata items, the articles' sentences and the images'
+credits are cached in cache/explore-*.jsonl (asked for again only with --refresh).
+"""
+import argparse
+import collections
+import concurrent.futures as cf
+import gzip
+import html
+import http.client
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import osmium
+
+from discover import qid, sitelinks
+import numpy as np
+from routes import dist_m, encode, log, rss_mb, simplify, tile_xy
+
+USER_AGENT = 'GoPlayEarth-explore/0.1 (https://goplayearth.com)'
+WD_API = 'https://www.wikidata.org/w/api.php?'
+LANGS = ('de', 'en')
+# the site's files: one per map tile of this zoom (z10: ~25 × 16 km in Germany), a few a drive
+CELL_ZOOM = 10
+FORMAT = 1
+
+# What isn't a sight, though it may have an article: streets and places (2 has them), boundaries,
+# routes, lines (railways, rivers: 2), shops and companies, areas one is in rather than looks at.
+NOT_SIGHT_KEYS = ('highway', 'place', 'boundary', 'route', 'shop', 'office', 'craft', 'power', 'public_transport',
+                  'brand', 'operator:wikidata')
+NOT_SIGHT = {
+    'landuse': None,  # (all but cemeteries, below)
+    'railway': {'rail', 'abandoned', 'razed', 'tram', 'light_rail', 'subway', 'narrow_gauge', 'disused', 'construction',
+                'tram_stop', 'stop', 'platform', 'preserved', 'funicular', 'monorail', 'miniature', 'proposed'},
+    'waterway': {'river', 'stream', 'canal', 'ditch', 'drain', 'riverbank', 'brook'},
+    'leisure': {'nature_reserve', 'pitch', 'sports_centre', 'fitness_centre', 'marina', 'playground', 'golf_course',
+                'track', 'swimming_pool'},
+    'amenity': {'school', 'kindergarten', 'fire_station', 'police', 'bank', 'pharmacy', 'fuel', 'parking', 'hospital',
+                'clinic', 'doctors', 'social_facility', 'post_office', 'bus_station', 'courthouse', 'prison', 'college',
+                'nursing_home', 'childcare', 'community_centre', 'bar', 'pub', 'cafe', 'restaurant', 'fast_food',
+                'car_rental', 'ferry_terminal', 'research_institute', 'public_building', 'events_venue', 'casino', 'cinema',
+                'brothel', 'stripclub', 'swingerclub', 'nightclub', 'love_hotel', 'gambling'},
+    'tourism': {'hotel', 'hostel', 'guest_house', 'camp_site', 'caravan_site', 'apartment', 'chalet', 'information',
+                'motel', 'alpine_hut', 'wilderness_hut'},
+    'natural': {'water', 'wetland', 'wood', 'scrub', 'heath', 'grassland', 'bay', 'strait', 'ridge', 'valley',
+                'mountain_range', 'coastline', 'sand', 'mud', 'shingle', 'fell', 'moor', 'bare_rock'},
+    'man_made': {'pipeline', 'works', 'wastewater_plant', 'reservoir_covered', 'mineshaft', 'adit', 'embankment',
+                 'breakwater', 'groyne', 'pier', 'dyke', 'cutline', 'water_works', 'storage_tank', 'silo', 'quay'},
+    'building': {'school', 'hospital', 'office', 'commercial', 'industrial', 'retail', 'hotel', 'apartments',
+                 'kindergarten', 'university', 'college', 'warehouse', 'government', 'public', 'train_station'},
+    'historic': {'boundary_stone', 'milestone', 'district_boundary', 'stolperstein', 'tomb', 'grave', 'charcoal_pile',
+                 'mine_shaft', 'aircraft', 'tank', 'vehicle', 'locomotive', 'railway_car', 'cannon', 'ship'},
+    'type': {'route', 'route_master', 'public_transport', 'site', 'boundary', 'waterway', 'network', 'street',
+             'associatedStreet', 'collection'},
+}
+# Kept without an article: what OSM tags as historic or heritage and names (the card says what it is
+# and when, from the tags), but not the many small things (crosses, stones, Stolpersteine, plaques).
+OSM_ONLY_HISTORIC = {'castle', 'ruins', 'manor', 'city_gate', 'citywalls', 'archaeological_site', 'monument', 'tower',
+                     'church', 'monastery', 'palace', 'fort', 'building', 'technical_monument', 'mine', 'farm', 'house',
+                     'bridge', 'mill', 'water_mill', 'windmill', 'chapel', 'wayside_chapel', 'industrial', 'heritage',
+                     'battlefield', 'gallows', 'abbey', 'synagogue', 'castle_wall', 'bunker', 'tree_shrine', 'yes'}
+
+
+def sight_kind(t: dict) -> str:
+    """The icon a sight gets, from its tags: what it is, roughly."""
+    g = t.get
+    h, b, a, m, n, tour, lei = g('historic'), g('building'), g('amenity'), g('man_made'), g('natural'), g('tourism'), g('leisure')
+    if a == 'place_of_worship' or h in ('church', 'chapel', 'monastery', 'abbey', 'wayside_chapel', 'synagogue') or b in (
+            'church', 'cathedral', 'chapel', 'mosque', 'synagogue', 'temple', 'monastery'):
+        return 'church'
+    if h in ('castle', 'fort', 'manor', 'palace') or b in ('castle', 'palace'):
+        return 'castle'
+    if h in ('ruins', 'archaeological_site', 'citywalls', 'castle_wall', 'city_gate', 'battlefield', 'gallows'):
+        return 'ruins'
+    if tour in ('museum', 'gallery') or a in ('arts_centre',):
+        return 'museum'
+    if h in ('memorial', 'monument') or tour == 'artwork' or a == 'fountain':
+        return 'monument'
+    if m in ('tower', 'lighthouse', 'water_tower', 'chimney', 'communications_tower', 'mast') or h == 'tower' or b == 'tower':
+        return 'tower'
+    if m in ('windmill', 'watermill') or h in ('mill', 'water_mill', 'windmill'):
+        return 'mill'
+    if m in ('bridge', 'dam') or g('waterway') in ('dam', 'weir', 'lock_gate') or h == 'bridge':
+        return 'bridge'
+    if g('railway') in ('station', 'halt') or b == 'train_station':
+        return 'station'
+    if n or g('waterway') == 'waterfall':
+        return 'nature'
+    if lei in ('park', 'garden') or g('landuse') == 'cemetery' or a == 'grave_yard':
+        return 'park'
+    if lei in ('stadium',) or b == 'stadium' or tour in ('zoo', 'theme_park', 'aquarium'):
+        return 'leisure'
+    if a in ('theatre', 'townhall', 'library', 'university', 'concert_hall', 'planetarium') or b in ('townhall', 'theatre'):
+        return 'building'
+    if tour == 'viewpoint':
+        return 'viewpoint'
+    return 'sight'
+
+
+def is_sight(t: dict) -> bool:
+    """Whether a feature with a `wikidata` tag may be a sight (its fame decides later)."""
+    if any(k in t for k in NOT_SIGHT_KEYS):
+        return False
+    for k, vs in NOT_SIGHT.items():
+        v = t.get(k)
+        if v is None:
+            continue
+        if k == 'landuse' and v != 'cemetery':
+            return False
+        if vs is not None and v in vs:
+            return False
+    return True
+
+
+def osm_only(t: dict) -> bool:
+    """A named historic or heritage feature without an item: kept as a sight from the tags alone."""
+    if not t.get('name') or 'wikidata' in t:
+        return False
+    h = t.get('historic')
+    if h is None:
+        return 'heritage' in t and ('building' in t or 'man_made' in t) and is_sight(t)
+    return h in OSM_ONLY_HISTORIC and (h != 'yes' or 'heritage' in t) and t.get('memorial') != 'stolperstein'
+
+
+# tags kept of a sight (for its card where there's no item, and its name in either language)
+KEEP = ['name', 'name:de', 'name:en', 'wikidata', 'wikipedia', 'historic', 'heritage', 'tourism', 'amenity', 'building',
+        'man_made', 'natural', 'leisure', 'railway', 'waterway', 'landuse', 'start_date', 'height', 'ele', 'architect',
+        'ruins', 'castle_type', 'memorial', 'description', 'inscription', 'denomination', 'religion', 'tower:type']
+
+
+def centroid(coords: list[tuple[float, float]]) -> tuple[float, float] | None:
+    if not coords:
+        return None
+    return (sum(c[0] for c in coords) / len(coords), sum(c[1] for c in coords) / len(coords))
+
+
+class Reader(osmium.SimpleHandler):
+    """One pass (the area assembly makes it two) over the filtered extract: sights, streets, rivers, towns."""
+
+    def __init__(self, river_of_way: dict[int, str], route_of_way: dict[int, str] | None = None):
+        super().__init__()
+        self.route_of_way = route_of_way or {}
+        self.route_ways: list[dict] = []
+        self.sights: list[dict] = []
+        self.streets: list[tuple[str, str, float, float]] = []
+        self.rivers: list[dict] = []
+        self.towns: list[dict] = []
+        self.river_of_way = river_of_way
+
+    def sight(self, oid: str, t: dict, at):
+        if at is None:
+            return
+        if 'wikidata' in t:
+            if not qid(t) or not is_sight(t):
+                return
+        elif not osm_only(t):
+            return
+        self.sights.append({'id': oid, 'lon': round(at[0], 6), 'lat': round(at[1], 6), 'tags': {k: t[k] for k in KEEP if k in t}})
+
+    def node(self, n):
+        t = dict(n.tags)
+        if not t:
+            return
+        loc = (n.location.lon, n.location.lat) if n.location.valid() else None
+        if t.get('place') in ('city', 'town', 'village', 'suburb', 'borough', 'quarter') and qid(t) and t.get('name'):
+            self.towns.append({'id': f'n{n.id}', 'q': qid(t), 'name': t['name'], 'place': t['place'], 'lon': loc[0], 'lat': loc[1]})
+        self.sight(f'n{n.id}', t, loc)
+
+    def way(self, w):
+        t = dict(w.tags)
+        if not t:
+            return
+        try:
+            coords = [(nd.lon, nd.lat) for nd in w.nodes if nd.location.valid()]
+        except osmium.InvalidLocationError:
+            coords = []
+        if not coords:
+            return
+        name = t.get('name')
+        if 'highway' in t and name and (q := (t.get('name:etymology:wikidata') or '').split(';')[0].strip()) and re.fullmatch(r'Q\d+', q):
+            mid = coords[len(coords) // 2]
+            self.streets.append((name, q, round(mid[0], 5), round(mid[1], 5)))
+        if w.id in self.route_of_way:
+            self.route_ways.append({'q': self.route_of_way[w.id], 'pts': coords})
+        if t.get('waterway') in ('river', 'canal') and (name or w.id in self.river_of_way):
+            self.rivers.append({'id': f'w{w.id}', 'name': name, 'q': qid(t) or self.river_of_way.get(w.id), 'kind': t['waterway'], 'pts': coords})
+        # (closed ways as areas, below; a bridge or wall drawn as a line at its middle)
+        if not w.is_closed():
+            self.sight(f'w{w.id}', t, coords[len(coords) // 2])
+
+    def area(self, a):
+        t = dict(a.tags)
+        if not t or ('wikidata' not in t and not t.get('name')):
+            return
+        coords = []
+        for ring in a.outer_rings():
+            coords += [(nd.lon, nd.lat) for nd in ring if nd.location.valid()]
+        oid = f'w{a.orig_id()}' if a.from_way() else f'r{a.orig_id()}'
+        self.sight(oid, t, centroid(coords))
+
+
+class RiverRelations(osmium.SimpleHandler):
+    """The rivers' and canals' relations: each member way's item and name (a way often has neither itself)."""
+
+    def __init__(self):
+        super().__init__()
+        self.of_way: dict[int, str] = {}
+        self.names: dict[str, str] = {}
+        # (and the roads' and railways' routes with an item: an Autobahn, a Bundesstraße, a line; E3.5)
+        self.route_of_way: dict[int, str] = {}
+        self.routes: dict[str, dict] = {}
+        self.unnamed: dict[str, list[int]] = {}
+        self.by_ref: dict[str, dict[str, int]] = {}
+
+    def finish(self):
+        """The sections without an item get their ref's (the item most of its sections carry)."""
+        for ref, ways in self.unnamed.items():
+            qs = self.by_ref.get(ref)
+            if not qs:
+                continue
+            q = max(qs, key=qs.get)
+            for w in ways:
+                self.route_of_way.setdefault(w, q)
+        for r in self.routes.values():
+            r['ref'] = max(r['refs'], key=r['refs'].get) if r['refs'] else ''
+            del r['refs']
+
+    def relation(self, r):
+        t = r.tags
+        if t.get('type') == 'route' and t.get('route') in ('road', 'railway') and (t.get('ref') or t.get('name')):
+            ref = re.sub(r'\s+', '', t.get('ref', '')).upper()
+            if t['route'] == 'road' and not re.fullmatch(r'[AB]\d+[A-Z]?', ref):
+                return
+            ways = [m.ref for m in r.members if m.type == 'w']
+            q = qid(t)
+            if not q:
+                # (a section without an item: the item of its ref's other sections, once all are read)
+                if t['route'] == 'road':
+                    self.unnamed.setdefault(ref, []).extend(ways)
+                return
+            rt = self.routes.setdefault(q, {'q': q, 'kind': t['route'], 'refs': {}, 'name': t.get('name', '')})
+            if ref:
+                rt['refs'][t.get('ref')] = rt['refs'].get(t.get('ref'), 0) + 1
+                self.by_ref.setdefault(ref, {}).setdefault(q, 0)
+                self.by_ref[ref][q] += 1
+            for w in ways:
+                self.route_of_way.setdefault(w, q)
+            return
+        if t.get('type') != 'waterway' or t.get('waterway') not in ('river', 'canal') or not qid(t):
+            return
+        q = qid(t)
+        self.names[q] = t.get('name', '')
+        for m in r.members:
+            if m.type == 'w':
+                self.of_way.setdefault(m.ref, q)
+
+
+class States(osmium.SimpleHandler):
+    """Germany's states (admin level 4, ISO 3166-2 DE-…): their names as the game's regions have them, and items."""
+
+    def __init__(self):
+        super().__init__()
+        self.states: list[dict] = []
+
+    def relation(self, r):
+        t = r.tags
+        if t.get('boundary') == 'administrative' and t.get('admin_level') == '4' and t.get('ISO3166-2', '').startswith('DE-') and qid(t):
+            self.states.append({'name': t.get('name', ''), 'q': qid(t)})
+
+
+def read_osm(pbf: str, cache: str, refresh: bool) -> dict:
+    """What the extract has (cached in cache/explore-osm.json.gz, read again when the extract is newer)."""
+    path = os.path.join(cache, 'explore-osm.json.gz')
+    filtered = os.path.join(cache, 'explore-filtered.osm.pbf')
+    if not refresh and os.path.exists(path) and os.path.getmtime(path) > os.path.getmtime(pbf):
+        with gzip.open(path, 'rt', encoding='utf-8') as fh:
+            data = json.load(fh)
+        if 'routes' not in data or (data['routes'] and 'refs' in data['routes'][0]) or data.get('version', 0) < 2:
+            refresh = True
+        elif 'states' not in data:
+            st = States()
+            st.apply_file(filtered)
+            data['states'] = st.states
+            with gzip.open(path, 'wt', encoding='utf-8') as fh:
+                json.dump(data, fh, ensure_ascii=False)
+        if not refresh:
+            return data
+    if refresh or not os.path.exists(filtered) or os.path.getmtime(filtered) < os.path.getmtime(pbf):
+        log('filtering the extract')
+        subprocess.run(['osmium', 'tags-filter', pbf, 'nwr/wikidata', 'nwr/historic', 'nwr/heritage', 'w/name:etymology:wikidata',
+                        'nwr/waterway=river,canal', 'r/route=road', '-o', filtered, '--overwrite'], check=True)
+    log('reading the rivers\' relations')
+    rr = RiverRelations()
+    rr.apply_file(filtered)
+    rr.finish()
+    log(f'  {len(rr.names)} relations, {len(rr.of_way)} member ways; {len(rr.routes)} roads and railways, {len(rr.route_of_way)} of their ways')
+    log('reading sights, streets, rivers, towns')
+    rd = Reader(rr.of_way, rr.route_of_way)
+    rd.apply_file(filtered, locations=True, idx='flex_mem')
+    st = States()
+    st.apply_file(filtered)
+    log(f'  {len(rd.sights)} sights, {len(rd.streets)} street ways, {len(rd.rivers)} river ways, {len(rd.towns)} towns; {rss_mb():.0f} MB')
+    data = {'sights': rd.sights, 'streets': rd.streets, 'rivers': rd.rivers, 'riverNames': rr.names, 'towns': rd.towns, 'states': st.states, 'routes': list(rr.routes.values()), 'routeWays': rd.route_ways, 'version': 2,
+            'extractDate': time.strftime('%Y-%m-%d', time.gmtime(os.path.getmtime(pbf)))}
+    with gzip.open(path, 'wt', encoding='utf-8') as fh:
+        json.dump(data, fh, ensure_ascii=False)
+    return data
+
+
+def get_json(url: str, data: bytes | None = None, retries: int = 10) -> dict:
+    """A Wikimedia API's answer, waiting as long as it asks when it's busy (429, maxlag)."""
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, data, {'User-Agent': USER_AGENT, 'Accept-Encoding': 'gzip'})
+            with urllib.request.urlopen(req, timeout=120) as res:
+                body = res.read()
+                if res.headers.get('Content-Encoding') == 'gzip':
+                    body = gzip.decompress(body)
+            out = json.loads(body)
+            if out.get('error', {}).get('code') == 'maxlag':
+                raise urllib.error.HTTPError(url, 503, 'maxlag', {'Retry-After': '5'}, None)
+            return out
+        except urllib.error.HTTPError as e:
+            if attempt == retries - 1 or e.code not in (429, 500, 502, 503, 504):
+                raise
+            time.sleep(float(e.headers.get('Retry-After') or 5) + attempt * 2)
+        except (OSError, ValueError, http.client.HTTPException):
+            if attempt == retries - 1:
+                raise
+            time.sleep(5 + attempt * 5)
+    raise OSError('unreachable')
+
+
+def cached(path: str, keys: list[str], batch: int, fetch, threads: int = 1, every: int = 100) -> dict:
+    """
+    Each key's record, from the JSON lines at `path` or else `fetch(batch of keys) -> {key: record}` (a
+    record of None: nothing there, kept so it isn't asked for again).
+    """
+    have = {}
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as fh:
+            for line in fh:
+                k, v = json.loads(line)
+                have[k] = v
+    missing = sorted(set(keys) - have.keys())
+    log(f'  {os.path.basename(path)}: {len(set(keys))}, {len(missing)} to fetch')
+    batches = [missing[i:i + batch] for i in range(0, len(missing), batch)]
+    with open(path, 'a', encoding='utf-8') as fh, cf.ThreadPoolExecutor(threads) as pool:
+        for j, got in enumerate(pool.map(fetch, batches)):
+            for k in batches[j]:
+                v = got.get(k)
+                fh.write(json.dumps([k, v], ensure_ascii=False) + '\n')
+                have[k] = v
+            if j and j % every == 0:
+                log(f'    {j} of {len(batches)} requests')
+    return have
+
+
+def claim_values(claims: dict, p: str) -> list:
+    """A property's values, the preferred ones first, deprecated left out."""
+    out = []
+    for rank in ('preferred', 'normal'):
+        for s in claims.get(p, []):
+            if s.get('rank') == rank and s['mainsnak'].get('snaktype') == 'value':
+                out.append((s['mainsnak']['datavalue']['value'], s.get('qualifiers', {})))
+    return out
+
+
+def year_of(v: dict) -> dict | None:
+    """A Wikidata time as a year (precision 9 and finer), a decade (8) or a century (7)."""
+    m = re.match(r'([+-])(\d+)-', v.get('time', ''))
+    if not m:
+        return None
+    y = int(m.group(2)) * (-1 if m.group(1) == '-' else 1)
+    p = v.get('precision', 9)
+    if p >= 9:
+        return {'y': y}
+    if p == 8:
+        return {'dec': y // 10 * 10}
+    if p == 7:
+        return {'c': (y - 1) // 100 + 1 if y > 0 else y // 100}
+    return None
+
+
+def amount(v: dict, units: dict[str, float]) -> float | None:
+    """A quantity in the unit asked for (`units`: Wikidata unit item → factor), else None."""
+    unit = v.get('unit', '').rsplit('/', 1)[-1]
+    if unit not in units:
+        return None
+    return float(v['amount']) * units[unit]
+
+
+# What an item says it is (its first P31) that isn't a sight, though its building or a memorial carries it:
+# people, companies, organisations, clubs, broadcasters, schools and hospitals, places and streets
+# (E2 has them), airfields, list articles, taxa, nature reserves (areas one is in) and rivers (E2).
+NOT_SIGHT_CLASSES = {
+    'Q5', 'Q4830453', 'Q43229', 'Q847017', 'Q14350', 'Q11812394', 'Q31855', 'Q16917', 'Q3914', 'Q1021645', 'Q13406463',
+    'Q16521', 'Q253019', 'Q486972', 'Q116457956', 'Q79007', 'Q2376564', 'Q2301048', 'Q2516330', 'Q2265915', 'Q2659904',
+    'Q327333', 'Q783794', 'Q163740', 'Q15911314', 'Q476028', 'Q4438121', 'Q1664720', 'Q7278', 'Q1365560', 'Q4022',
+    'Q759421', 'Q891723', 'Q6881511', 'Q18388277', 'Q155076', 'Q262166', 'Q515', 'Q532', 'Q3957',
+}
+METRE, KM = {'Q11573': 1.0}, {'Q828224': 1.0, 'Q11573': 0.001}
+UNESCO = 'Q9259'
+TAXON = 'Q16521'
+HUMAN = 'Q5'
+
+
+def item_facts(e: dict) -> dict | None:
+    """What's kept of an item: labels, descriptions, the articles' titles, and the facts the cards and lines use."""
+    if 'missing' in e:
+        return None
+    c = e.get('claims', {})
+    ref = lambda p, n=3: [v['id'] for v, _ in claim_values(c, p)[:n] if isinstance(v, dict) and 'id' in v]
+    out = {
+        'l': {k: v['value'] for k, v in e.get('labels', {}).items() if k in LANGS},
+        'd': {k: v['value'] for k, v in e.get('descriptions', {}).items() if k in LANGS},
+        'w': {k[:-4]: v['title'] for k, v in e.get('sitelinks', {}).items() if k in ('dewiki', 'enwiki')},
+        'p31': ref('P31', 3),
+    }
+    # (the picture and the Commons category; items cached before these were kept come from extras())
+    out['img'] = next((v.replace(' ', '_') for v, _ in claim_values(c, 'P18')[:1] if isinstance(v, str)), None)
+    out['cat'] = next((v for v, _ in claim_values(c, 'P373')[:1] if isinstance(v, str)), None)
+    for v, _ in claim_values(c, 'P625')[:1]:
+        if isinstance(v, dict) and 'latitude' in v:
+            out['at'] = [round(v['latitude'], 6), round(v['longitude'], 6)]
+    for p, key in (('P571', 'built'), ('P569', 'born'), ('P570', 'died'), ('P1249', 'first'), ('P576', 'gone')):
+        for v, _ in claim_values(c, p)[:1]:
+            if (y := year_of(v)):
+                out[key] = y
+    for v, _ in claim_values(c, 'P2048')[:1]:
+        if (h := amount(v, METRE)) and 2 <= h <= 400:
+            out['h'] = round(h)
+    for v, _ in claim_values(c, 'P2043')[:1]:
+        if (n := amount(v, KM)) and n > 0:
+            out['len'] = round(n, 1) if n < 10 else round(n)
+    pops = []
+    for v, q in claim_values(c, 'P1082'):
+        when = next((year_of(t['datavalue']['value']) for t in q.get('P585', []) if t.get('snaktype') == 'value'), None)
+        pops.append(((when or {}).get('y', 0), int(float(v['amount']))))
+    if pops:
+        out['pop'] = max(pops)[1]
+    her = ref('P1435', 10)
+    if UNESCO in her:
+        out['unesco'] = 1
+    elif her:
+        out['listed'] = 1
+    for p, key in (('P84', 'arch'), ('P149', 'style'), ('P403', 'mouth'), ('P138', 'after'), ('P36', 'capital')):
+        if (r := ref(p, 2 if p == 'P84' else 1)):
+            out[key] = r
+    return out
+
+
+def items_facts(qs: set[str], cache: str) -> dict[str, dict | None]:
+    def fetch(batch):
+        d = get_json(WD_API + urllib.parse.urlencode({'action': 'wbgetentities', 'ids': '|'.join(batch), 'format': 'json',
+                                                       'props': 'labels|descriptions|claims|sitelinks', 'languages': '|'.join(LANGS),
+                                                       'sitefilter': 'dewiki|enwiki', 'maxlag': 5}))
+        return {q: item_facts(e) for q, e in d.get('entities', {}).items()}
+    return cached(os.path.join(cache, 'explore-items.jsonl'), sorted(qs), 50, fetch, threads=2)
+
+
+def labels(qs: set[str], cache: str) -> dict[str, dict | None]:
+    """The labels and descriptions of the items the facts point at (an architect, a style, a river's mouth)."""
+    def fetch(batch):
+        d = get_json(WD_API + urllib.parse.urlencode({'action': 'wbgetentities', 'ids': '|'.join(batch), 'format': 'json',
+                                                       'props': 'labels|descriptions', 'languages': '|'.join(LANGS), 'maxlag': 5}))
+        return {q: {'l': {k: v['value'] for k, v in e.get('labels', {}).items()},
+                    'd': {k: v['value'] for k, v in e.get('descriptions', {}).items()}} for q, e in d.get('entities', {}).items() if 'missing' not in e}
+    return cached(os.path.join(cache, 'explore-labels.jsonl'), sorted(qs), 50, fetch, threads=2)
+
+
+WDQS = 'https://query.wikidata.org/sparql'
+
+
+def wdqs(query: str, retries: int = 10) -> list[dict]:
+    """The Wikidata Query Service's rows for a query (one at a time: it limits by the time spent per IP)."""
+    out = get_json(WDQS + '?' + urllib.parse.urlencode({'format': 'json'}), urllib.parse.urlencode({'query': query}).encode(), retries)
+    return out['results']['bindings']
+
+
+qof = lambda uri: uri.rsplit('/', 1)[-1]
+
+# Germany's box, in 0.5° squares asked for one by one (a few thousand items each at most)
+GEO_BOX = (5.8, 47.2, 15.1, 55.1)
+GEO_STEP = 0.5
+
+
+def geo_items(cache: str) -> dict[str, tuple[float, float, int]]:
+    """
+    Every item with a coordinate in Germany's box and two or more sitelinks (a Wikipedia article, or
+    an article and Commons): its position and its sitelinks (all of them; the Wikipedias are counted
+    again with sitelinks()). By 0.5° squares, cached per square.
+    """
+    keys = []
+    lon = GEO_BOX[0]
+    while lon < GEO_BOX[2]:
+        lat = GEO_BOX[1]
+        while lat < GEO_BOX[3]:
+            keys.append(f'{lon:.1f},{lat:.1f}')
+            lat += GEO_STEP
+        lon += GEO_STEP
+
+    def square(lo: float, la: float, step: float) -> dict:
+        # (a dense square the service can't answer in its minute: its four quarters, down to 1/16°)
+        try:
+            rows = wdqs('SELECT ?item ?loc ?links WHERE { SERVICE wikibase:box { ?item wdt:P625 ?loc . '
+                        f'bd:serviceParam wikibase:cornerSouthWest "Point({lo} {la})"^^geo:wktLiteral . '
+                        f'bd:serviceParam wikibase:cornerNorthEast "Point({lo + step} {la + step})"^^geo:wktLiteral . }} '
+                        '?item wikibase:sitelinks ?links . FILTER(?links >= 2) }', retries=3 if step > 0.07 else 10)
+        except (OSError, ValueError, http.client.HTTPException):
+            if step <= 0.07:
+                raise
+            log(f'    {lo:.3f},{la:.3f} ({step}°) in quarters')
+            h = step / 2
+            return {**square(lo, la, h), **square(lo + h, la, h), **square(lo, la + h, h), **square(lo + h, la + h, h)}
+        got = {}
+        for r in rows:
+            m = re.match(r'Point\(([-\d.]+) ([-\d.]+)\)', r['loc']['value'])
+            if m:
+                got[qof(r['item']['value'])] = [round(float(m.group(2)), 6), round(float(m.group(1)), 6), int(r['links']['value'])]
+        return got
+
+    def fetch(batch):
+        return {k: square(*map(float, k.split(',')), GEO_STEP) for k in batch}
+    boxes = cached(os.path.join(cache, 'explore-geo.jsonl'), keys, 1, fetch, every=40)
+    items = {}
+    for v in boxes.values():
+        for q, (la, lo, n) in (v or {}).items():
+            items[q] = (la, lo, n)
+    return items
+
+
+def born_here(towns: list[str], cache: str) -> dict[str, list[tuple[str, int]]]:
+    """The people born in each town (P19) with three or more sitelinks, the best known first (at most 8)."""
+    def fetch(batch):
+        rows = wdqs('SELECT ?town ?p ?links WHERE { VALUES ?town { ' + ' '.join('wd:' + q for q in batch) + ' } '
+                    '?p wdt:P19 ?town ; wdt:P31 wd:Q5 ; wikibase:sitelinks ?links . FILTER(?links >= 3) }')
+        out = {q: [] for q in batch}
+        for r in rows:
+            out[qof(r['town']['value'])].append((qof(r['p']['value']), int(r['links']['value'])))
+        return {q: sorted(v, key=lambda x: -x[1])[:8] for q, v in out.items()}
+    return cached(os.path.join(cache, 'explore-born.jsonl'), towns, 150, fetch, every=40)
+
+
+def extras(qs: list[str], cache: str) -> dict[str, dict | None]:
+    """The picture (P18) and Commons category (P373) of items cached before item_facts kept them."""
+    def fetch(batch):
+        rows = wdqs('SELECT ?item ?img ?cat WHERE { VALUES ?item { ' + ' '.join('wd:' + q for q in batch) + ' } '
+                    'OPTIONAL { ?item wdt:P18 ?img } OPTIONAL { ?item wdt:P373 ?cat } }')
+        out = {q: {} for q in batch}
+        for r in rows:
+            o = out[qof(r['item']['value'])]
+            if 'img' in r and 'img' not in o:
+                o['img'] = urllib.parse.unquote(qof(r['img']['value'])).replace(' ', '_')
+            if 'cat' in r and 'cat' not in o:
+                o['cat'] = r['cat']['value']
+        return out
+    return cached(os.path.join(cache, 'explore-extras.jsonl'), qs, 250, fetch, every=40)
+
+
+def galleries(cats: list[str], cache: str) -> dict[str, list[str] | None]:
+    """Up to GALLERY files (photos) from each Commons category, for the famous sights' strips."""
+    def fetch(batch):
+        out = {}
+        for cat in batch:
+            d = get_json('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode({
+                'action': 'query', 'format': 'json', 'formatversion': 2, 'list': 'categorymembers', 'cmtitle': 'Category:' + cat,
+                'cmtype': 'file', 'cmlimit': 20, 'maxlag': 5}))
+            files = [m['title'][5:].replace(' ', '_') for m in d.get('query', {}).get('categorymembers', [])]
+            out[cat] = [f for f in files if re.search(r'(?i)\.(jpe?g|png|webp)$', f)][:GALLERY]
+        return out
+    return cached(os.path.join(cache, 'explore-galleries.jsonl'), cats, 1, fetch, every=200)
+
+
+# Zensus 2022 (© Statistisches Bundesamt (Destatis), dl-de/by-2-0): the 1 km grid in EPSG:3035 (Lambert
+# azimuthal equal-area on GRS80, 52° N 10° E), its inverse after the EPSG's Guidance Note 7-2
+_A, _E2 = 6378137.0, 0.00669438002290
+_E = math.sqrt(_E2)
+_q = lambda s: (1 - _E2) * (s / (1 - _E2 * s * s) - math.log((1 - _E * s) / (1 + _E * s)) / (2 * _E))
+_QP = _q(1.0)
+_RQ = _A * math.sqrt(_QP / 2)
+_B0 = math.asin(_q(math.sin(math.radians(52))) / _QP)
+_D = _A * (math.cos(math.radians(52)) / math.sqrt(1 - _E2 * math.sin(math.radians(52)) ** 2)) / (_RQ * math.cos(_B0))
+
+
+def laea_inv(e: float, n: float) -> tuple[float, float]:
+    """EPSG:3035 metres (east, north) as (lat, lon) degrees."""
+    x, y = e - 4321000.0, n - 3210000.0
+    rho = math.hypot(x / _D, _D * y)
+    if rho == 0:
+        return 52.0, 10.0
+    c = 2 * math.asin(rho / (2 * _RQ))
+    b = math.asin(math.cos(c) * math.sin(_B0) + _D * y * math.sin(c) * math.cos(_B0) / rho)
+    lon = 10.0 + math.degrees(math.atan2(x * math.sin(c), _D * rho * math.cos(_B0) * math.cos(c) - _D * _D * y * math.sin(_B0) * math.sin(c)))
+    e4, e6 = _E2 * _E2, _E2 ** 3
+    lat = b + (_E2 / 3 + 31 * e4 / 180 + 517 * e6 / 5040) * math.sin(2 * b) + (23 * e4 / 360 + 251 * e6 / 3780) * math.sin(4 * b) + 761 * e6 / 45360 * math.sin(6 * b)
+    return math.degrees(lat), lon
+
+
+CENSUS = {
+    'pop': ('Zensus2022_Bevoelkerungszahl_1km-Gitter.csv', 'Einwohner'),
+    'age': ('Zensus2022_Durchschnittsalter_1km-Gitter.csv', 'Durchschnittsalter'),
+    'rent': ('Zensus2022_Durchschn_Nettokaltmiete_Anzahl_der_Wohnungen_1km-Gitter.csv', 'durchschnMieteQM'),
+    'own': ('Zensus2022_Eigentuemerquote_1km-Gitter.csv', 'Eigentuemerquote'),
+    'empty': ('Zensus2022_Leerstandsquote_1km-Gitter.csv', 'Leerstandsquote'),
+    'built': ('Zensus2022_Baujahr_JZ_1km-Gitter.csv', None),
+}
+BUILT_COLS = ['Vor1919', 'a1919bis1949', 'a1950bis1959', 'a1960bis1969', 'a1970bis1979', 'a1980bis1989', 'a1990bis1999',
+              'a2000bis2009', 'a2010bis2015', 'a2016undspaeter']
+
+
+def census(folder: str) -> dict[str, list]:
+    """
+    Each populated square kilometre: [lat, lon, people, average age, rent (€/m², net, cold), owners (%),
+    empty (%), the decade most of its houses were built in (index into BUILT_COLS)], None where the
+    census keeps it back (too few). Keyed by its grid id.
+    """
+    rows: dict[str, list] = {}
+    num = lambda v: float(v.replace(',', '.')) if v and re.fullmatch(r'-?\d+(,\d+)?', v) else None
+    for key, (name, col) in CENSUS.items():
+        path = os.path.join(folder, name)
+        if not os.path.exists(path):
+            log(f'  census: {name} missing')
+            continue
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            head = fh.readline().strip().split(';')
+            ix = {c: i for i, c in enumerate(head)}
+            for line in fh:
+                f = line.rstrip('\n').split(';')
+                gid = f[0]
+                r = rows.get(gid)
+                if r is None:
+                    if key != 'pop':
+                        continue
+                    la, lo = laea_inv(float(f[1]), float(f[2]))
+                    r = rows[gid] = [round(la, 4), round(lo, 4), None, None, None, None, None, None]
+                if col:
+                    v = num(f[ix[col]])
+                    i = 2 + list(CENSUS).index(key)
+                    r[i] = None if v is None else int(v) if key == 'pop' else round(v, 1) if key != 'rent' else round(v, 2)
+                else:
+                    counts = [num(f[ix[c]]) or 0 for c in BUILT_COLS]
+                    if sum(counts) >= 5:
+                        r[7] = max(range(len(counts)), key=lambda i: counts[i])
+    log(f'  census: {len(rows)} square kilometres')
+    return rows
+
+
+NOT_PHOTO = re.compile(r'(?i)karte|map|logo|wappen|coat_of_arms|flag|flagge|locator|lageplan|grundriss|plan_|signature|unterschrift|icon|symbol|diagram')
+
+
+def article_photos(titles: list[str], lang: str, cache: str) -> dict[str, list[str] | None]:
+    """The photos an article uses (JPEGs, not maps, plans, coats of arms or logos), in its order: a gallery where the category has none."""
+    def fetch(batch):
+        d = get_json(f'https://{lang}.wikipedia.org/w/api.php', urllib.parse.urlencode({
+            'action': 'query', 'format': 'json', 'formatversion': 2, 'prop': 'images', 'imlimit': 500, 'redirects': 1,
+            'titles': '|'.join(batch), 'maxlag': 5}).encode())
+        q = d.get('query', {})
+        back = {}
+        for k in ('normalized', 'redirects'):
+            for r in q.get(k, []):
+                back[r['to']] = back.get(r['from'], r['from'])
+        out = {}
+        for pg in q.get('pages', []):
+            files = [i['title'].split(':', 1)[1].replace(' ', '_') for i in pg.get('images', [])]
+            out[back.get(pg['title'], pg['title'])] = [f for f in files if re.search(r'(?i)\.jpe?g$', f) and not NOT_PHOTO.search(f)][:GALLERY + 1]
+        return out
+    return cached(os.path.join(cache, f'explore-{lang}photos.jsonl'), titles, 10, fetch, every=100)
+
+
+GALLERY = 4
+GALLERY_FAME = 5
+# what a sight beyond OSM is, by its item's class (its icon), the rest a plain sight
+CLASS_KIND = {
+    **{q: 'church' for q in ('Q16970', 'Q317557', 'Q108325', 'Q1129743', 'Q1244038', 'Q10631691', 'Q1936626', 'Q160742', 'Q44613',
+                             'Q34627', 'Q32815', 'Q334383', 'Q1088552', 'Q35922124', 'Q1457501', 'Q1639354')},
+    **{q: 'castle' for q in ('Q23413', 'Q751876', 'Q16823155', 'Q615810', 'Q879050', 'Q3950', 'Q16560', 'Q1424449', 'Q2116450', 'Q1404207')},
+    **{q: 'ruins' for q in ('Q17715832', 'Q839954', 'Q1015644', 'Q101659', 'Q10521078', 'Q744099', 'Q88205', 'Q193475', 'Q350895', 'Q82117')},
+    **{q: 'museum' for q in ('Q33506', 'Q207694', 'Q1595639', 'Q16735822', 'Q2398990', 'Q756102', 'Q2327632', 'Q3329412', 'Q18704634')},
+    **{q: 'monument' for q in ('Q4989906', 'Q575759', 'Q860861', 'Q483453', 'Q43483', 'Q179700', 'Q5003624', 'Q11734477', 'Q1885014')},
+    **{q: 'tower' for q in ('Q12518', 'Q1440300', 'Q274153', 'Q39715', 'Q44844', 'Q81917', 'Q11166728', 'Q190157')},
+    **{q: 'mill' for q in ('Q185187', 'Q38720', 'Q180997')},
+    **{q: 'bridge' for q in ('Q537127', 'Q976622', 'Q1210334', 'Q12042110', 'Q1055465', 'Q1068842', 'Q3397526', 'Q12280')},
+    **{q: 'nature' for q in ('Q8502', 'Q54050', 'Q3618634', 'Q207326', 'Q35509', 'Q124714', 'Q631305', 'Q1404150', 'Q133056',
+                             'Q34038', 'Q2232001', 'Q811534', 'Q21573182', 'Q23397', 'Q131681', 'Q9430')},
+    **{q: 'park' for q in ('Q22698', 'Q39614', 'Q846659', 'Q167346', 'Q1759852')},
+    **{q: 'station' for q in ('Q55488', 'Q4663385')},
+    **{q: 'building' for q in ('Q543654', 'Q24354', 'Q7075', 'Q2326815', 'Q2532203', 'Q41176', 'Q3947', 'Q12020836', 'Q11755880')},
+}
+# what's gone (P576) only where it stood: buildings and structures, not the states, districts, units,
+# firms and institutes that ended (measured 2026-11-27 among the first 2,146)
+GONE_OK = set(CLASS_KIND) | {'Q19860854', 'Q811979', 'Q41176', 'Q96378286', 'Q757292', 'Q115110263', 'Q83405', 'Q1763828',
+                             'Q11707', 'Q216107', 'Q695850', 'Q820477'}
+# beyond OSM: not the places (towns, districts: E2 has them), streets, rivers, regions and lines
+BEYOND_NOT = NOT_SIGHT_CLASSES | {'Q1549591', 'Q15284', 'Q123705', 'Q2983893', 'Q1115575', 'Q106658', 'Q34442',
+                                  'Q4022', 'Q47521', 'Q12284', 'Q728937', 'Q1248784', 'Q55678', 'Q2785216', 'Q1187811',
+                                  'Q19953632', 'Q15079663', 'Q1907114', 'Q42744322',
+                                  'Q5398426', 'Q11424', 'Q482994', 'Q13442814', 'Q7187', 'Q8054', 'Q4167836',
+                                  # (measured 2026-11-27 among the first 74,000: areas and admin units, places abroad,
+                                  # schools, hotels, courts, prisons, breweries, shops, stations and stops, sports seasons)
+                                  'Q21503788', 'Q355304', 'Q1542966', 'Q55043', 'Q3558970', 'Q1191622', 'Q11183787', 'Q3257686',
+                                  'Q4632675', 'Q15725618', 'Q814648', 'Q480477', 'Q1484611', 'Q46831', 'Q39816', 'Q5084',
+                                  'Q15974311', 'Q27686', 'Q131263', 'Q1499928', 'Q11315', 'Q478847', 'Q484170', 'Q184188',
+                                  'Q2175765', 'Q18142', 'Q1970725', 'Q27020041', 'Q114609228', 'Q1852859', 'Q2463705',
+                                  'Q63565252', 'Q2282602', 'Q131734', 'Q23006', 'Q41253', 'Q594128', 'Q82794', 'Q353027',
+                                  'Q20354035', 'Q55488', 'Q27996460', 'Q928830', 'Q27996466', 'Q1793804', 'Q22808403'}
+
+SENTENCE_CHARS = 420
+
+
+def tidy(text: str) -> str:
+    """An article's first sentences: no pronunciation brackets left empty, no double spaces, at most ~SENTENCE_CHARS."""
+    # (pronunciations: "(German: Kölner Dom, pronounced [ˌkœlnɐ ˈdoːm] )", "[ˈhaːfl̩]")
+    text = re.sub(r'[,;]?\s*(?:pronounced|Aussprache:?|listen)?\s*\[[^\]]*\]', '', text)
+    text = re.sub(r'\s+\)', ')', text)
+    text = re.sub(r'\s*\(\s*[,;]?\s*\)', '', text)
+    text = re.sub(r'\s+', ' ', text).strip()
+    if len(text) > SENTENCE_CHARS:
+        cut = text.rfind('. ', 0, SENTENCE_CHARS)
+        text = text[:cut + 1] if cut > 120 else text[:SENTENCE_CHARS].rsplit(' ', 1)[0] + ' …'
+    return text
+
+
+def articles(titles: set[str], lang: str, cache: str) -> dict[str, dict | None]:
+    """Each article's first sentences (plain text) and its free image's file name."""
+    def fetch(batch):
+        d = get_json(f'https://{lang}.wikipedia.org/w/api.php?' + urllib.parse.urlencode({
+            'action': 'query', 'format': 'json', 'formatversion': 2, 'prop': 'extracts|pageimages', 'exintro': 1,
+            'explaintext': 1, 'exsentences': 3, 'exlimit': 20, 'piprop': 'name', 'pilicense': 'free', 'redirects': 1,
+            'titles': '|'.join(batch), 'maxlag': 5}))
+        q = d.get('query', {})
+        # (a title asked for as it was: through its normalisation and redirect to the page)
+        back = {}
+        for k in ('normalized', 'redirects'):
+            for r in q.get(k, []):
+                back[r['to']] = back.get(r['from'], r['from'])
+        out = {}
+        for p in q.get('pages', []):
+            if p.get('missing'):
+                continue
+            t = back.get(p['title'], p['title'])
+            out[t] = {'x': tidy(p.get('extract', '')), 'img': p.get('pageimage')}
+        return out
+    return cached(os.path.join(cache, f'explore-{lang}wiki.jsonl'), sorted(titles), 20, fetch, every=200)
+
+
+def strip_html(s: str) -> str:
+    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', s or ''))).strip()
+
+
+def credits(files: set[str], cache: str) -> dict[str, dict | None]:
+    """Each image's author and licence (Commons), for the card's credit line."""
+    def fetch(batch):
+        # (as a POST: fifty long file names don't fit in a URL, 414)
+        d = get_json('https://commons.wikimedia.org/w/api.php', urllib.parse.urlencode({
+            'action': 'query', 'format': 'json', 'formatversion': 2, 'prop': 'imageinfo', 'iiprop': 'extmetadata',
+            'iiextmetadatafilter': 'Artist|LicenseShortName', 'titles': '|'.join('File:' + f for f in batch), 'maxlag': 5}).encode())
+        q = d.get('query', {})
+        back = {r['to']: r['from'] for r in q.get('normalized', [])}
+        out = {}
+        for p in q.get('pages', []):
+            info = (p.get('imageinfo') or [{}])[0].get('extmetadata', {})
+            if not info:
+                continue
+            name = back.get(p['title'], p['title'])[5:]
+            artist = strip_html(info.get('Artist', {}).get('value', ''))
+            out[name] = {'a': artist[:80], 'lic': strip_html(info.get('LicenseShortName', {}).get('value', ''))}
+        return out
+    return cached(os.path.join(cache, 'explore-credits.jsonl'), sorted(files), 50, fetch, every=200)
+
+
+def number(v) -> float | None:
+    m = re.match(r'\s*(\d+(?:[.,]\d+)?)', str(v or ''))
+    return float(m.group(1).replace(',', '.')) if m else None
+
+
+def osm_year(v: str | None) -> dict | None:
+    """OSM `start_date` as a year, a decade or a century ("1248", "~1700", "1870s", "C13", "13th century")."""
+    v = (v or '').strip()
+    if (m := re.match(r'~?(\d{4})(?:-\d\d)*$', v)):
+        return {'y': int(m.group(1))}
+    if (m := re.match(r'(\d{3})0s$', v)):
+        return {'dec': int(m.group(1)) * 10}
+    if (m := re.match(r'(?i)C(\d{1,2})$|(\d{1,2})\.? ?(?:th|st|nd|rd|jh|jahrhundert)', v)):
+        return {'c': int(m.group(1) or m.group(2))}
+    return None
+
+
+def pick(d: dict | None, lang: str) -> str | None:
+    return (d or {}).get(lang)
+
+
+def both(d: dict | None) -> dict | None:
+    """A {de, en} pair with what there is (None: neither)."""
+    d = {k: v for k, v in (d or {}).items() if k in LANGS and v}
+    return d or None
+
+
+def short(s: str | None, n: int = 200) -> str | None:
+    if not s:
+        return None
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s if len(s) <= n else s[:n].rsplit(' ', 1)[0] + ' …'
+
+
+def cells_of(lon: float, lat: float) -> str:
+    x, y = tile_xy(lon, lat, CELL_ZOOM)
+    return f'{int(x)}-{int(y)}'
+
+
+def pic(f: str | None, creds: dict) -> dict | None:
+    """A Commons file with its author and licence (None: no credit found, so not shown)."""
+    c = creds.get(f) if f else None
+    return {'f': f, **c} if c else None
+
+
+def sight_record(s: dict, f: int, it: dict | None, refs: dict, texts: dict, creds: dict, gal: dict | None = None) -> dict:
+    """A sight as the cell holds it (jobs/FORMAT.md, "Exploring")."""
+    t = s['tags']
+    r = {'id': s['id'], 'k': sight_kind(t), 'f': f, 'lat': s['lat'], 'lon': s['lon'], 'n': t.get('name')}
+    label = lambda q: both((refs.get(q) or {}).get('l'))
+    if it:
+        r['q'] = qid(t)
+        if not r['n']:
+            r['n'] = pick(it['l'], 'de') or pick(it['l'], 'en')
+        r['d'] = both(it.get('d'))
+        r['b'] = it.get('built') or osm_year(t.get('start_date'))
+        r['h'] = it.get('h')
+        r['a'] = [a for q in it.get('arch', []) if (a := label(q))] or None
+        r['s'] = label((it.get('style') or [None])[0]) if it.get('style') else None
+        r['u'] = it.get('unesco')
+        r['li'] = it.get('listed')
+        x, w, img = {}, {}, None
+        for lang in LANGS:
+            title = it['w'].get(lang)
+            a = texts[lang].get(title) if title else None
+            if a and a.get('x'):
+                x[lang], w[lang] = tidy(a['x']), title
+                img = img or a.get('img')
+        r['x'], r['w'] = x or None, w or None
+        # (the article's picture, else the item's)
+        r['img'] = pic(img, creds) or pic(it.get('img'), creds)
+        r['gone'] = it.get('gone')
+        files = (gal or {}).get(it.get('cat') or '') or []
+        r['g'] = [p for fl in files if fl != (r['img'] or {}).get('f') and (p := pic(fl, creds))][:GALLERY] or None
+    else:
+        r['b'] = osm_year(t.get('start_date'))
+        h = number(t.get('height'))
+        r['h'] = round(h) if h and 2 <= h <= 400 else None
+    if t.get('name:en') and t.get('name:en') != r['n']:
+        r['ne'] = t['name:en']
+    # what OSM says, for a card without an item or article: what it is, and its own words
+    r['o'] = {k: v for k, v in (('historic', t.get('historic')), ('heritage', t.get('heritage') and 1), ('ruins', t.get('ruins') and 1),
+                                  ('architect', short(t.get('architect'), 80)), ('inscription', short(t.get('inscription'))),
+                                  ('description', short(t.get('description')))) if v} or None
+    return {k: v for k, v in r.items() if v is not None}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--pbf', required=True)
+    ap.add_argument('--report', required=True)
+    ap.add_argument('--out', help='the site\'s data folder (public/data): writes explore/')
+    ap.add_argument('--cache', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache'))
+    ap.add_argument('--refresh', action='store_true', help='read the extract again')
+    ap.add_argument('--census', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.cache', 'zensus', 'km'),
+                    help="Zensus 2022's 1 km grid CSVs (destatis.de, gitterdaten: unzipped)")
+    a = ap.parse_args()
+    t0 = time.time()
+    os.makedirs(a.report, exist_ok=True)
+    osm = read_osm(a.pbf, a.cache, a.refresh)
+    cands = osm['sights']
+    qs = {q for s in cands if (q := qid(s['tags']))}
+    log(f'{len(cands)} candidates, {len(qs)} items')
+    links = sitelinks(qs, os.path.join(a.cache, 'wikidata-sitelinks.tsv'))
+
+    # E1: the sights. With an item and an article somewhere: by fame. With an item but no article, or
+    # none: only what OSM names as historic or heritage (osm_only's rule, the item aside).
+    best: dict[str, dict] = {}
+    plain: list[dict] = []
+    for s in cands:
+        t = s['tags']
+        q = qid(t)
+        # (is_sight again: its rules may have changed since the extract was read into the cache)
+        if q and links.get(q, 0) > 0 and is_sight(t):
+            # (one per item: the feature with the most tags)
+            if q not in best or len(t) > len(best[q]['tags']):
+                best[q] = s
+        elif osm_only({k: v for k, v in t.items() if k != 'wikidata'}):
+            plain.append(s)
+    # (an OSM-only one of the same name this near another is the same: a castle's node and area)
+    seen: dict[str, list[tuple[float, float]]] = collections.defaultdict(list)
+    for s in best.values():
+        if s['tags'].get('name'):
+            seen[s['tags']['name']].append((s['lon'], s['lat']))
+    kept_plain = []
+    for s in sorted(plain, key=lambda s: -len(s['tags'])):
+        n = s['tags']['name']
+        if any(dist_m(s['lon'], s['lat'], lo, la) < 150 for lo, la in seen[n]):
+            continue
+        seen[n].append((s['lon'], s['lat']))
+        kept_plain.append(s)
+    log(f'sights: {len(best)} with an article, {len(kept_plain)} from OSM only')
+
+    # E2: streets' namesakes, rivers, towns
+    street_qs = {q for _, q, _, _ in osm['streets']}
+    river_qs = {r['q'] for r in osm['rivers'] if r['q']}
+    town_qs = {t['q'] for t in osm['towns']}
+    state_qs = {t['q'] for t in osm['states']}
+    facts = items_facts(set(best) | street_qs | river_qs | town_qs | state_qs, a.cache)
+    dropped = [q for q in best if ((facts.get(q) or {}).get('p31') or [None])[0] in NOT_SIGHT_CLASSES]
+    for q in dropped:
+        del best[q]
+    log(f'  {len(dropped)} items not sights by what they are (NOT_SIGHT_CLASSES), {len(best)} left')
+
+    # E3: beyond OSM (the items with a coordinate that no OSM feature carries) and born here
+    geo = geo_items(a.cache)
+    known = qs | town_qs | street_qs | river_qs | state_qs
+    blinks = sitelinks({q for q in geo if q not in known}, os.path.join(a.cache, 'wikidata-sitelinks.tsv'))
+    beyond_q = {q for q in geo if q not in known and blinks.get(q, 0) > 0}
+    born = born_here(sorted(town_qs), a.cache)
+    born_qs = {p for v in born.values() for p, _ in (v or [])}
+    route_qs = {r['q'] for r in osm.get('routes', [])}
+    facts = items_facts(set(best) | street_qs | river_qs | town_qs | state_qs | beyond_q | born_qs | route_qs, a.cache)
+    # where the rivers flow on: their mouths' mouths, up to five steps (Havel → Elbe → Nordsee)
+    hop = {m for q in river_qs for m in (facts.get(q) or {}).get('mouth', [])}
+    for _ in range(5):
+        hop -= facts.keys()
+        if not hop:
+            break
+        facts = items_facts(set(facts) | hop, a.cache)
+        hop = {m for q in hop for m in (facts.get(q) or {}).get('mouth', [])}
+    # (only where the extract is: the query's box takes in the neighbours' border lands)
+    ours = {cells_of(s['lon'], s['lat']) for s in list(best.values()) + kept_plain}
+    beyond = {}
+    for q in beyond_q:
+        it = facts.get(q)
+        cls = (it or {}).get('p31') or [None]
+        if not it or it.get('pop') or cls[0] in BEYOND_NOT or not (it.get('w') or it.get('gone')):
+            continue
+        if it.get('gone') and cls[0] not in GONE_OK:
+            continue
+        la, lo, _ = geo[q]
+        if cells_of(lo, la) not in ours:
+            continue
+        beyond[q] = {'id': q, 'lat': la, 'lon': lo, 'tags': {'wikidata': q}}
+    log(f'  beyond OSM: {len(geo)} items with a coordinate, {len(beyond_q)} unmapped with an article, {len(beyond)} kept')
+    # (pictures and categories of the items cached before item_facts kept them)
+    need = [q for q in set(best) | town_qs | street_qs | born_qs | set(beyond) | river_qs | route_qs if facts.get(q) and 'img' not in facts[q]]
+    for q, v in extras(need, a.cache).items():
+        if facts.get(q) is not None and v:
+            facts[q] = {**facts[q], **v}
+    cats = sorted({c for q in best if links[q] >= GALLERY_FAME and (c := (facts.get(q) or {}).get('cat'))} |
+                  {c for q in beyond if blinks.get(q, 0) >= GALLERY_FAME and (c := (facts.get(q) or {}).get('cat'))})
+    gal = galleries(cats, a.cache)
+    # (a category with only subcategories, as the most famous' often are: the photos its German article uses)
+    thin = {q for q in set(best) | set(beyond) if (links.get(q) or blinks.get(q, 0)) >= GALLERY_FAME
+            and len(gal.get((facts.get(q) or {}).get('cat') or '') or []) < 2 and ((facts.get(q) or {}).get('w') or {}).get('de')}
+    photos = article_photos(sorted({facts[q]['w']['de'] for q in thin}), 'de', a.cache)
+    for q in thin:
+        it = facts[q]
+        key = f"article:{it['w']['de']}"
+        gal[key] = photos.get(it['w']['de']) or []
+        facts[q] = {**it, 'cat': key}
+    refs_q = set()
+    for q in set(best) | set(beyond) | river_qs | state_qs:
+        it = facts.get(q) or {}
+        for k in ('arch', 'style', 'mouth', 'capital'):
+            refs_q.update(it.get(k, []))
+    refs = labels(refs_q, a.cache)
+    texts = {lang: articles({w for q in set(best) | set(beyond) | route_qs if (w := ((facts.get(q) or {}).get('w') or {}).get(lang))}, lang, a.cache) for lang in LANGS}
+    files = {v['img'] for lang in LANGS for v in texts[lang].values() if v and v.get('img')}
+    files |= {f for q in set(best) | set(beyond) | town_qs | street_qs | born_qs | river_qs | route_qs if (f := (facts.get(q) or {}).get('img'))}
+    files |= {f for v in gal.values() for f in (v or [])}
+    creds = credits(files, a.cache)
+
+    cells: dict[str, dict] = collections.defaultdict(lambda: {'sights': [], 'streets': {}, 'people': {}, 'rivers': [], 'waters': {}, 'towns': [],
+                                                              'roads': [], 'routes': {}, 'census': []})
+    counts = collections.Counter()
+    rows = []
+    for q, s in best.items():
+        r = sight_record(s, links[q], facts.get(q), refs, texts, creds, gal)
+        counts['gallery'] += 'g' in r
+        cells[cells_of(s['lon'], s['lat'])]['sights'].append(r)
+        counts[r['k']] += 1
+        counts['text'] += 'x' in r
+        counts['image'] += 'img' in r
+        rows.append(r)
+    for q, s in beyond.items():
+        it = facts[q]
+        r = sight_record(s, blinks[q], it, refs, texts, creds, gal)
+        r['k'] = 'gone' if it.get('gone') else CLASS_KIND.get((it.get('p31') or [None])[0], 'sight')
+        r['beyond'] = 1
+        cells[cells_of(s['lon'], s['lat'])]['sights'].append(r)
+        counts['beyond OSM'] += 1
+        counts['gone'] += r['k'] == 'gone'
+        rows.append(r)
+    for s in kept_plain:
+        r = sight_record(s, 0, None, refs, texts, creds)
+        cells[cells_of(s['lon'], s['lat'])]['sights'].append(r)
+        counts['osm-only'] += 1
+        rows.append(r)
+    for c in cells.values():
+        c['sights'].sort(key=lambda r: -r['f'])
+
+    def person(q):
+        it = facts.get(q)
+        # (a street named after a town says nothing new: Berliner Straße; nor after a plant or animal:
+        # Rosenstieg, Mehlbeerenweg, every estate's)
+        if not it or it.get('pop') or TAXON in it.get('p31', []) or not (it.get('l') or it.get('d')):
+            return None
+        return {k: v for k, v in (('l', both(it['l'])), ('d', both(it['d'])), ('born', it.get('born')), ('died', it.get('died')),
+                                  ('w', both(it.get('w'))), ('img', pic(it.get('img'), creds))) if v}
+    for name, q, lon, lat in osm['streets']:
+        p = person(q)
+        if not p:
+            continue
+        c = cells[cells_of(lon, lat)]
+        if q not in c['streets'].setdefault(name, []):
+            c['streets'][name].append(q)
+            c['people'][q] = p
+            counts['streets'] += 1
+
+    label = lambda q: both((refs.get(q) or {}).get('l'))
+
+    def flows(q: str) -> list:
+        # (the mouths one after the other, as long as each has one and none comes twice)
+        out, seen = [], {q}
+        m = ((facts.get(q) or {}).get('mouth') or [None])[0]
+        while m and m not in seen and len(out) < 5:
+            seen.add(m)
+            if (lb := both((facts.get(m) or {}).get('l')) or label(m)):
+                out.append(lb)
+            m = ((facts.get(m) or {}).get('mouth') or [None])[0]
+        return out
+
+    def water(q):
+        it = facts.get(q) or {}
+        to = flows(q)
+        return {k: v for k, v in (('l', both(it.get('l'))), ('d', both(it.get('d'))), ('len', it.get('len')), ('mouth', to[0] if to else None),
+                                  ('to', to[1:] or None), ('w', both(it.get('w'))), ('img', pic(it.get('img'), creds))) if v}
+    names = osm['riverNames']
+    for r in osm['rivers']:
+        pts = np.array(r['pts'])
+        if len(pts) < 2:
+            continue
+        line = simplify(pts, 20)
+        name = r['name'] or names.get(r['q'] or '', '')
+        if not name:
+            continue
+        x, y = tile_xy(line[:, 0], line[:, 1], CELL_ZOOM)
+        for key in {f'{int(i)}-{int(j)}' for i, j in zip(x, y)}:
+            c = cells[key]
+            c['rivers'].append({k: v for k, v in (('n', name), ('q', r['q']), ('kind', r['kind'] if r['kind'] != 'river' else None),
+                                                   ('line', encode(line))) if v})
+            if r['q'] and r['q'] not in c['waters'] and (w := water(r['q'])):
+                c['waters'][r['q']] = w
+        counts['river ways'] += 1
+    # E3.5: the roads' and railways' lines (to know which one is driven along or crossed) and their facts
+    routes = {r['q']: r for r in osm.get('routes', [])}
+    for rw in osm.get('routeWays', []):
+        r = routes.get(rw['q'])
+        if not r or len(rw['pts']) < 2:
+            continue
+        line = simplify(np.array(rw['pts']), 30)
+        x, y = tile_xy(line[:, 0], line[:, 1], CELL_ZOOM)
+        for key in {f'{int(i)}-{int(j)}' for i, j in zip(x, y)}:
+            c = cells[key]
+            c['roads'].append({'q': r['q'], 'line': encode(line)})
+            if r['q'] not in c['routes']:
+                it = facts.get(r['q']) or {}
+                text = {lang: tidy(v['x']) for lang in LANGS if (tt := (it.get('w') or {}).get(lang)) and (v := texts[lang].get(tt)) and v.get('x')}
+                c['routes'][r['q']] = {k: v for k, v in (('kind', r['kind']), ('ref', r['ref']), ('n', pick(it.get('l'), 'de') or r['name']), ('d', both(it.get('d'))),
+                                                         ('len', it.get('len')), ('b', it.get('built')), ('x', text or None),
+                                                         ('w', both(it.get('w'))), ('img', pic(it.get('img'), creds))) if v}
+        counts['route ways'] += 1
+    # Zensus 2022's square kilometres, each in its cell
+    for row in census(a.census).values():
+        cells[cells_of(row[1], row[0])]['census'].append(row)
+        counts['census km²'] += 1
+    for t in osm['towns']:
+        it = facts.get(t['q'])
+        if not it:
+            continue
+        natives = [p for p in (person(q) for q, _ in (born.get(t['q']) or [])) if p][:6] or None
+        rec = {k: v for k, v in (('n', t['name']), ('q', t['q']), ('place', t['place']), ('lat', round(t['lat'], 5)), ('lon', round(t['lon'], 5)),
+                                 ('pop', it.get('pop')), ('first', it.get('first') or it.get('built')), ('d', both(it.get('d'))),
+                                 ('img', pic(it.get('img'), creds)), ('born', natives)) if v}
+        cells[cells_of(t['lon'], t['lat'])]['towns'].append(rec)
+        counts['towns'] += 1
+
+    # the report
+    rows.sort(key=lambda r: -r['f'])
+    with open(os.path.join(a.report, 'sights.tsv'), 'w', encoding='utf-8') as fh:
+        fh.write('id\tq\tkind\tfame\tlat\tlon\tname\tdescription\tbuilt\ttext\timage\n')
+        for r in rows:
+            fh.write('\t'.join(str(v) for v in (r['id'], r.get('q', ''), r['k'], r['f'], r['lat'], r['lon'], r.get('n', ''),
+                                                 pick(r.get('d'), 'de') or pick(r.get('d'), 'en') or '', json.dumps(r.get('b', '')),
+                                                 'x' in r, 'img' in r)) + '\n')
+    sizes = {k: len(gzip.compress(json.dumps(c, ensure_ascii=False, separators=(',', ':')).encode(), 6)) for k, c in cells.items()}
+    big = sorted(sizes.items(), key=lambda kv: -kv[1])[:8]
+    lines = [f'extract {osm["extractDate"]}', f'cells {len(cells)}, {sum(sizes.values()) / 1e6:.1f} MB gzipped, largest ' +
+             ', '.join(f'{k} {v / 1e3:.0f} KB' for k, v in big)] + [f'{k}: {v}' for k, v in sorted(counts.items())]
+    lines.append(f'run {time.time() - t0:.0f} s, {rss_mb():.0f} MB')
+    with open(os.path.join(a.report, 'report.txt'), 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(lines) + '\n')
+    for l in lines:
+        log(l)
+
+    if a.out:
+        build = time.strftime('%Y%m%d%H%M')
+        root = os.path.join(a.out, 'explore')
+        if os.path.isdir(root):
+            shutil.rmtree(root)
+        os.makedirs(os.path.join(root, build, 'cell'))
+        for k, c in cells.items():
+            c = {kk: v for kk, v in c.items() if v}
+            with open(os.path.join(root, build, 'cell', f'{k}.json.gz'), 'wb') as fh:
+                fh.write(gzip.compress(json.dumps(c, ensure_ascii=False, separators=(',', ':')).encode(), 9))
+        states = {t['name']: {k: v for k, v in (('q', t['q']), ('pop', (facts.get(t['q']) or {}).get('pop')), ('d', both((facts.get(t['q']) or {}).get('d'))),
+                                                ('capital', label(((facts.get(t['q']) or {}).get('capital') or [None])[0]))) if v}
+                  for t in osm['states'] if t['name']}
+        # the big cities, for the distances (E3.4)
+        cities = sorted(([t['name'], round(t['lat'], 4), round(t['lon'], 4), (facts.get(t['q']) or {}).get('pop')] for t in osm['towns']
+                         if t['place'] == 'city' and ((facts.get(t['q']) or {}).get('pop') or 0) >= 100000), key=lambda c: -c[3])
+        index = {'format': FORMAT, 'build': build, 'states': states, 'cities': cities, 'extract': os.path.basename(a.pbf), 'extractDate': osm['extractDate'],
+                 'cellZoom': CELL_ZOOM, 'cells': sorted(cells), 'counts': dict(counts),
+                 'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0)'}
+        with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
+            json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
+        log(f'wrote {root}/{build}: {len(cells)} cells')
+    log(f'done in {time.time() - t0:.0f} s')
+
+
+if __name__ == '__main__':
+    main()
