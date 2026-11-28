@@ -172,7 +172,7 @@ and uploaded with the map data (`npm run deploy-data` from `public/data/explore/
 
 `index.json` (the only file under a fixed name): `format` (1); `build`; `extract` and `extractDate`;
 `cellZoom` (10) and `cells` (`"x-y"` of the tiles that have a file); `counts`; `cities`: `[name, lat, lon, population]` of the cities of 100,000 or more, the largest first; `states`: per state's
-name (as the game's regions have it) its `q`, `pop`, `d` (description) and `capital`; `attribution`.
+name (as the game's regions have it) its `q`, `pop`, `d` (description), `capital` and `sp` (its specialities, as a town's); `attribution`.
 
 `<build>/cell/<x>-<y>.json.gz`: gzipped JSON, everything in the z10 tile `x`, `y` (~25 × 16 km).
 Each build's files lie under `<build>/` and never change; a rebuild writes a new build and drops the
@@ -219,7 +219,7 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
   and `elster` glaciations' limits.
 - `plants`: `[{ id, kind, name, meadow, trees, ha, line }]`, OSM's orchards and vineyards of 0.5 ha or
   more touching the tile: `orchard` or `vineyard`, a meadow orchard (1), `trees` as tagged, the area,
-  the outline (15 m simplified).
+  the outline (15 m simplified); a vineyard's `wine`, its wine region (its nearest town's, as one of a town's `sp`).
 - `tips`: `[{ id, k, ty, sub, n, lat, lon, q, x, a, hours, price, ci, co, ad, img, url, le }]`,
   Wikivoyage's listings in the tile (German and English guides, CC BY-SA; E5.1) with a few words, hours
   or a website, not on a sight: the group (`see`, `do`, `eat`, `drink`, `buy`, `sleep`, `nature`, `view`,
@@ -236,6 +236,13 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
   `born` (a town's `t` person `p`, as `people`'s, with `f` their sitelinks), `built` (P571), `opened`
   (P1619), `gone` (P576), `event` (P585) of the sight `s` in the tile; `md` month × 100 + day, `y` the year.
 - `towns` also have `old`: up to 4 old photos (as `img`, with `y` the year where Commons has it).
+- E5.4: `towns` and `sights` also have `films` and `set`: `[{ l, y, k, w }]` up to 4 works shot there (P915)
+  and set there (P840) with 5 or more sitelinks, the best known first: the title (Both), the year (P577),
+  what it is (`film`, `series`, `episode`, `book`, `comic`, `song`, `music`, `album`, `game`, `play`,
+  `opera`, `musical`; by its P31) and its articles. `towns` also `lived` and `died`: up to 4 people who
+  lived (P551) or died (P20) there, not one born there (as `people`'s), and `sp`: `[{ n, k, t, gi }]` its
+  protected specialities (eAmbrosia, the EU's register; where each comes from: jobs/specialities.tsv, by
+  the towns' P131 units): the name, `PDO`/`PGI`/`GI`, `food`/`wine`/`spirit`, the register's id.
 - `census`: `[[lat, lon, people, age, rent, owners, empty, built], …]`, Zensus 2022's square kilometres
   in the tile (© Destatis, dl-de/by-2-0): average age, net cold rent (€/m²), owners (%), empty homes
   (%), the decade most houses were built in (0 before 1919, 1 1919–1949, 2 1950s … 8 2010–2015, 9 2016

@@ -570,6 +570,116 @@ def born_here(towns: list[str], cache: str) -> dict[str, list[tuple[str, int]]]:
     return cached(os.path.join(cache, 'explore-born.jsonl'), towns, 150, fetch, every=40)
 
 
+# E5.4: the stories of a place (Wikidata): the films and series shot there (P915), the books, films and
+# songs set there (P840), on its town's or sight's card; the people who lived (P551) or died (P20) in a
+# town, as the born. Works with WORKS_LINKS sitelinks or more (known), people with 3 or more, the best known first.
+WORKS_LINKS = 5
+WORKS_MAX = 6
+WORK_PROPS = {'P915': 'films', 'P840': 'set'}
+LIVED_PROPS = {'P551': 'lived', 'P20': 'died'}
+# what a work is, by its class (P31): its word on the card (src/i18n.ts workKinds); other classes: none
+WORK_KINDS = {'Q11424': 'film', 'Q24869': 'film', 'Q506240': 'film', 'Q93204': 'film', 'Q202866': 'film', 'Q24862': 'film',
+              'Q5398426': 'series', 'Q1259759': 'series', 'Q526877': 'series', 'Q21191270': 'episode',
+              'Q7725634': 'book', 'Q8261': 'book', 'Q47461344': 'book', 'Q571': 'book', 'Q49084': 'book', 'Q1004': 'comic', 'Q8274': 'comic',
+              'Q7366': 'song', 'Q134556': 'song', 'Q105543609': 'music', 'Q2188189': 'music', 'Q482994': 'album',
+              'Q7889': 'game', 'Q25379': 'play', 'Q1344': 'opera', 'Q2743': 'musical'}
+
+
+def works_at(places: list[str], cache: str) -> dict[str, list | None]:
+    """Each place's works shot (P915) or set (P840) there: [prop, work, sitelinks, year], the best known first (WORKS_MAX of each)."""
+    def fetch(batch):
+        rows = wdqs('SELECT ?place ?prop ?w ?links (MIN(YEAR(?date)) AS ?y) WHERE { VALUES ?place { ' + ' '.join('wd:' + q for q in batch) + ' } '
+                    'VALUES ?prop { wdt:P915 wdt:P840 } ?w ?prop ?place ; wikibase:sitelinks ?links . '
+                    f'FILTER(?links >= {WORKS_LINKS}) OPTIONAL {{ ?w wdt:P577 ?date }} }} GROUP BY ?place ?prop ?w ?links')
+        out = {q: [] for q in batch}
+        for r in rows:
+            y = r.get('y', {}).get('value')
+            out[qof(r['place']['value'])].append([qof(r['prop']['value']), qof(r['w']['value']), int(r['links']['value']), int(y) if y else None])
+        return {q: [x for p in WORK_PROPS for x in sorted((x for x in v if x[0] == p), key=lambda x: -x[2])[:WORKS_MAX]] for q, v in out.items()}
+    return cached(os.path.join(cache, 'explore-works.jsonl'), places, 100, fetch, every=40)
+
+
+def lived_died(towns: list[str], cache: str) -> dict[str, list | None]:
+    """The people who lived (P551) or died (P20) in each town with 3 or more sitelinks: [prop, person, sitelinks], the best known first (8 of each)."""
+    def fetch(batch):
+        rows = wdqs('SELECT ?town ?prop ?p ?links WHERE { VALUES ?town { ' + ' '.join('wd:' + q for q in batch) + ' } '
+                    'VALUES ?prop { wdt:P551 wdt:P20 } ?p ?prop ?town ; wdt:P31 wd:Q5 ; wikibase:sitelinks ?links . FILTER(?links >= 3) }')
+        out = {q: [] for q in batch}
+        for r in rows:
+            out[qof(r['town']['value'])].append([qof(r['prop']['value']), qof(r['p']['value']), int(r['links']['value'])])
+        return {q: [x for p in LIVED_PROPS for x in sorted((x for x in v if x[0] == p), key=lambda x: -x[2])[:8]] for q, v in out.items()}
+    return cached(os.path.join(cache, 'explore-lived.jsonl'), towns, 100, fetch, every=40)
+
+
+def ancestors(towns: list[str], cache: str) -> dict[str, list | None]:
+    """The administrative units each town lies in (P131, followed up: its district, region, state)."""
+    def fetch(batch):
+        rows = wdqs('SELECT ?t ?a WHERE { VALUES ?t { ' + ' '.join('wd:' + q for q in batch) + ' } ?t wdt:P131+ ?a . }')
+        out = {q: [] for q in batch}
+        for r in rows:
+            out[qof(r['t']['value'])].append(qof(r['a']['value']))
+        return out
+    return cached(os.path.join(cache, 'explore-ancestors.jsonl'), towns, 200, fetch, every=40)
+
+
+# E5.4: Germany's protected regional foods, drinks and wines (eAmbrosia, the EU's register: its API,
+# https://webgate.ec.europa.eu/eambrosia-api/, the European Commission's reuse notice), each where it
+# comes from by jobs/specialities.tsv (the register has no area).
+EAMBROSIA = 'https://webgate.ec.europa.eu/eambrosia-api/api/v1/geographical-indications'
+GI_PAGE = 'https://ec.europa.eu/agriculture/eambrosia/geographical-indications-register/details/'
+
+
+def specialities(cache: str) -> list[dict]:
+    """jobs/specialities.tsv's rows with the register's names, kind (PDO, PGI, GI) and type (food, wine, spirit)."""
+    path = os.path.join(cache, 'eambrosia.json')
+    if not os.path.exists(path) or time.time() - os.path.getmtime(path) > 30 * 86400:
+        log('  eambrosia: the register')
+        with urllib.request.urlopen(urllib.request.Request(EAMBROSIA, headers={'User-Agent': USER_AGENT}), timeout=600) as res:
+            data = json.load(res)
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump([g for g in data if 'DE' in (g.get('countries') or [])], fh, ensure_ascii=False)
+    with open(path, encoding='utf-8') as fh:
+        reg = {g['giIdentifier']: g for g in json.load(fh)}
+    out = []
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'specialities.tsv'), encoding='utf-8') as fh:
+        for line in fh:
+            if line.startswith('#') or line.startswith('gi\t') or not line.strip():
+                continue
+            gi, name, on, where = line.rstrip('\n').split('\t')
+            g = reg.get(gi)
+            if not g or name not in g['protectedNames'] or g.get('status') != 'registered':
+                log(f'  specialities.tsv: {gi} {name} is not the register\'s (or no longer registered)')
+                continue
+            out.append({'gi': gi, 'n': name, 'on': on, 'where': [w.split('@') for w in where.split(';')], 'k': g['giType'], 't': g['productType'].lower()})
+    return out
+
+
+def place_specialities(specs: list[dict], town_qs: set[str], state_qs: set[str], anc: dict, names: dict) -> dict[str, list[dict]]:
+    """Each town's, vineyard region's (key 'wine:' + town) and state's specialities: a place named in its row, or a town in one."""
+    label = lambda q: ((names.get(q) or {}).get('l') or {}).get('de')
+    out: dict[str, list[dict]] = collections.defaultdict(list)
+    unmatched = []
+    ups = {t: {label(a) for a in anc.get(t) or []} for t in town_qs}
+    mines = {t: label(t) for t in town_qs | state_qs}
+    for sp in specs:
+        rec = {'n': sp['n'], 'k': sp['k'], 't': sp['t'], 'gi': sp['gi']}
+        hit = False
+        for t in (state_qs if sp['on'] == 'state' else town_qs):
+            up, mine = ups.get(t, set()), mines[t]
+            for w in sp['where']:
+                name, within = w[0], (w[1] if len(w) > 1 else None)
+                if (mine == name or (sp['on'] != 'state' and name in up)) and (not within or within in up):
+                    # (its own first: Nürnberger Lebkuchen before the Franconian ones)
+                    out[('wine:' if sp['on'] == 'wine' else '') + t].append({**rec, 'own': mine == name})
+                    hit = True
+                    break
+        if not hit:
+            unmatched.append(sp['n'])
+    if unmatched:
+        log(f'  specialities: no place found for {", ".join(unmatched)}')
+    return {k: [{kk: vv for kk, vv in r.items() if kk != 'own'} for r in sorted(v, key=lambda r: not r['own'])] for k, v in out.items()}
+
+
 def extras(qs: list[str], cache: str) -> dict[str, dict | None]:
     """The picture (P18) and Commons category (P373) of items cached before item_facts kept them."""
     def fetch(batch):
@@ -1617,8 +1727,13 @@ def main():
     beyond_q = {q for q in geo if q not in known and blinks.get(q, 0) > 0}
     born = born_here(sorted(town_qs), a.cache)
     born_qs = {p for v in born.values() for p, _ in (v or [])}
+    # E5.4: shot here, set here; lived and died here
+    works = works_at(sorted(town_qs | set(best)), a.cache)
+    lived = lived_died(sorted(town_qs), a.cache)
+    work_qs = {w for v in works.values() for _, w, _, _ in (v or [])}
+    lived_qs = {p for v in lived.values() for _, p, _ in (v or [])}
     route_qs = {r['q'] for r in osm.get('routes', [])}
-    facts = items_facts(set(best) | street_qs | river_qs | town_qs | state_qs | beyond_q | born_qs | route_qs, a.cache)
+    facts = items_facts(set(best) | street_qs | river_qs | town_qs | state_qs | beyond_q | born_qs | route_qs | work_qs | lived_qs, a.cache)
     # where the rivers flow on: their mouths' mouths, up to five steps (Havel → Elbe → Nordsee)
     hop = {m for q in river_qs for m in (facts.get(q) or {}).get('mouth', [])}
     for _ in range(5):
@@ -1627,6 +1742,10 @@ def main():
             break
         facts = items_facts(set(facts) | hop, a.cache)
         hop = {m for q in hop for m in (facts.get(q) or {}).get('mouth', [])}
+    # E5.4: the protected specialities, by the towns' administrative units
+    anc = ancestors(sorted(town_qs), a.cache)
+    anc_names = labels({x for v in anc.values() for x in (v or [])} | state_qs, a.cache)
+    specs = place_specialities(specialities(a.cache), town_qs, state_qs, anc, {**anc_names, **{q: facts.get(q) for q in town_qs | state_qs}})
     # (only where the extract is: the query's box takes in the neighbours' border lands)
     ours = {cells_of(s['lon'], s['lat']) for s in list(best.values()) + kept_plain}
     beyond = {}
@@ -1722,6 +1841,21 @@ def main():
         rows.append(r)
     # a tip that is a sight already (its item, or its name within 150 m) goes on the sight's card
     by_q = {r['q']: r for r in rows if r.get('q')}
+
+    def work_list(q: str, prop: str, n: int) -> list[dict] | None:
+        out = []
+        for p_, w, _, y in works.get(q) or []:
+            it = facts.get(w)
+            if p_ != prop or not it or not it.get('l'):
+                continue
+            kind = next((WORK_KINDS[c] for c in it.get('p31') or [] if c in WORK_KINDS), None)
+            out.append({k: v for k, v in (('l', both(it['l'])), ('y', y), ('k', kind), ('w', both(it.get('w')))) if v})
+        return out[:n] or None
+    for q, r in by_q.items():
+        for prop, key in WORK_PROPS.items():
+            if (ws := work_list(q, prop, 4)):
+                r[key] = ws
+                counts[f'sights with works {key}'] += 1
     norm = lambda n: re.sub(r'\W+', '', (n or '').lower())
     near_name: dict[tuple, list[dict]] = collections.defaultdict(list)
     for r in rows:
@@ -1842,9 +1976,20 @@ def main():
             for key in {f'{int(i)}-{int(j)}' for i, j in zip(x, y)}:
                 if key in cells:
                     cells[key].setdefault('ice', []).append({'kind': line['kind'], 'line': encode(line['pts'])})
-    # the orchards and vineyards, each in the cells its outline touches
+    # the orchards and vineyards, each in the cells its outline touches; a vineyard with its wine region (its nearest town's, E5.4)
+    vine_grid: dict[tuple, list[dict]] = collections.defaultdict(list)
+    for t in osm['towns']:
+        vine_grid[(round(t['lat'] * 10), round(t['lon'] * 10))].append(t)
     for ar in plants(a.pbf, a.cache):
         pts = np.array(ar['pts'])
+        if ar.get('kind') == 'vineyard':
+            lo, la = float(pts[:, 0].mean()), float(pts[:, 1].mean())
+            key = (round(la * 10), round(lo * 10))
+            near = [(dist_m(lo, la, t['lon'], t['lat']), t['q']) for dla in (-1, 0, 1) for dlo in (-1, 0, 1) for t in vine_grid[(key[0] + dla, key[1] + dlo)]]
+            region = specs.get('wine:' + min(near)[1]) if near else None
+            if region:
+                ar = {**ar, 'wine': region[0]}
+                counts['vineyards in a wine region'] += 1
         x, y = tile_xy(pts[:, 0], pts[:, 1], CELL_ZOOM)
         for key in {f'{int(i)}-{int(j)}' for i, j in zip(x, y)}:
             if key in cells:
@@ -1886,6 +2031,21 @@ def main():
         if not it:
             continue
         natives = [p for p in (person(q) for q, _ in (born.get(t['q']) or [])) if p][:6] or None
+        # (lived and died here: not one born here, nor one twice)
+        seen_p = {q for q, _ in (born.get(t['q']) or [])}
+        people_of = {}
+        for prop, key in LIVED_PROPS.items():
+            ps = []
+            for p_, pq, _ in lived.get(t['q']) or []:
+                if p_ == prop and pq not in seen_p and (pp := person(pq)):
+                    seen_p.add(pq)
+                    ps.append(pp)
+            people_of[key] = ps[:4] or None
+            counts[f'towns with people {key}'] += bool(ps)
+        town_works = {key: work_list(t['q'], prop, 4) for prop, key in WORK_PROPS.items()}
+        counts['towns with works'] += any(town_works.values())
+        sp = [x for x in specs.get(t['q'], [])][:6] or None
+        counts['towns with specialities'] += bool(sp)
         # (dated 1970 or later: a modern photo in a history category, or a reprint's upload date)
         olds = [p for p in (pic(f, creds) for f in (old.get(it.get('cat') or '') or []) if not NOT_OLD.search(f.replace('_', ' '))) if p and p.get('y', 0) < 1970] or None
         # (their birthdays: on this day)
@@ -1898,7 +2058,9 @@ def main():
         rec = {k: v for k, v in (('n', t['name']), ('q', t['q']), ('place', t['place']), ('lat', round(t['lat'], 5)), ('lon', round(t['lon'], 5)),
                                  ('pop', it.get('pop')), ('first', it.get('first') or it.get('built')), ('d', both(it.get('d'))),
                                  ('img', pic(it.get('img'), creds)), ('born', natives),
-                                 ('old', olds), ('ev', sorted(town_events.get(t['q'], []), key=lambda e: -e.get('f', 0))[:EVENTS_MAX] or None)) if v}
+                                 ('old', olds), ('ev', sorted(town_events.get(t['q'], []), key=lambda e: -e.get('f', 0))[:EVENTS_MAX] or None),
+                                 ('films', town_works['films']), ('set', town_works['set']), ('lived', people_of['lived']), ('died', people_of['died']),
+                                 ('sp', sp)) if v}
         cells[cells_of(t['lon'], t['lat'])]['towns'].append(rec)
         counts['towns'] += 1
 
@@ -1931,7 +2093,7 @@ def main():
             with open(os.path.join(root, build, 'cell', f'{k}.json.gz'), 'wb') as fh:
                 fh.write(gzip.compress(json.dumps(c, ensure_ascii=False, separators=(',', ':')).encode(), 9))
         states = {t['name']: {k: v for k, v in (('q', t['q']), ('pop', (facts.get(t['q']) or {}).get('pop')), ('d', both((facts.get(t['q']) or {}).get('d'))),
-                                                ('capital', label(((facts.get(t['q']) or {}).get('capital') or [None])[0]))) if v}
+                                                ('capital', label(((facts.get(t['q']) or {}).get('capital') or [None])[0])), ('sp', specs.get(t['q']) or None)) if v}
                   for t in osm['states'] if t['name']}
         # the big cities, for the distances (E3.4)
         cities = sorted(([t['name'], round(t['lat'], 4), round(t['lon'], 4), (facts.get(t['q']) or {}).get('pop')] for t in osm['towns']
@@ -1946,7 +2108,7 @@ def main():
         wv_subs = {k: [rows_sub[k]['label'], en_of(rows_sub[k], k) or k.replace('_', ' '), rows_sub[k]['g']] for k in used_sub}
         index = {'format': FORMAT, 'build': build, 'states': states, 'wvTypes': wv_types, 'wvSub': wv_subs, 'cities': cities, 'extract': os.path.basename(a.pbf), 'extractDate': osm['extractDate'],
                  'cellZoom': CELL_ZOOM, 'cells': sorted(cells), 'counts': dict(counts),
-                 'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikivoyage (CC BY-SA); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0); GÜK250 © BGR, Hannover (GeoNutzV), verändert'}
+                 'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikivoyage (CC BY-SA); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0); GÜK250 © BGR, Hannover (GeoNutzV), verändert; eAmbrosia © European Union (Commission reuse notice)'}
         with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
             json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
         log(f'wrote {root}/{build}: {len(cells)} cells')
