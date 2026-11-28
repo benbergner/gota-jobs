@@ -1176,7 +1176,7 @@ def wv_listings(path: str, lang: str, tables: dict) -> list[dict]:
                     ('k', kind), ('ty', ty), ('n', name), ('lat', la), ('lon', lo), ('q', q if q and re.fullmatch(r'Q\d+', q) else None),
                     ('x', desc), ('hours', wiki_plain(kv.get('hours', '')) or None), ('price', wiki_plain(kv.get('price', '')) or None),
                     ('ci', wiki_plain(kv.get('checkin', '')) or None), ('co', wiki_plain(kv.get('checkout', '')) or None),
-                    ('ad', wiki_plain(kv.get('address', '')) or None), ('sub', sub or None), ('top', 1 if kv.get('status', '').startswith('top') else None),
+                    ('ad', wiki_plain(kv.get('address', '')) or None), ('sub', sub or None),
                     ('img', img if img and re.search(r'(?i)\.(jpe?g|png|webp|tiff?)$', img) else None),
                     ('url', url if re.match(r'https?://', url) else None), ('a', title),
                     ('le', f'{le.group(1)}-{le.group(2) or "01"}' if le else None)) if v is not None})
@@ -1241,7 +1241,7 @@ def tips(wv: dict[str, list[dict]], geo: dict, facts: dict) -> list[dict]:
                     for k in ('hours', 'price'):
                         if r.get(k):
                             same.setdefault(k, {})[lang] = r[k]
-                for k in ('url', 'ty', 'sub', 'top', 'img', 'ci', 'co', 'ad', 'le'):
+                for k in ('url', 'ty', 'sub', 'img', 'ci', 'co', 'ad', 'le'):
                     if r.get(k) and not same.get(k):
                         same[k] = r[k]
                 continue
@@ -1249,7 +1249,7 @@ def tips(wv: dict[str, list[dict]], geo: dict, facts: dict) -> list[dict]:
             for k in ('hours', 'price'):
                 if r.get(k):
                     t[k] = {lang: r[k]}
-            for k in ('q', 'url', 'ty', 'sub', 'top', 'img', 'ci', 'co', 'ad', 'le'):
+            for k in ('q', 'url', 'ty', 'sub', 'img', 'ci', 'co', 'ad', 'le'):
                 if r.get(k):
                     t[k] = r[k]
             merged.append(t)

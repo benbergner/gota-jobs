@@ -220,13 +220,12 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
 - `plants`: `[{ id, kind, name, meadow, trees, ha, line }]`, OSM's orchards and vineyards of 0.5 ha or
   more touching the tile: `orchard` or `vineyard`, a meadow orchard (1), `trees` as tagged, the area,
   the outline (15 m simplified).
-- `tips`: `[{ id, k, ty, sub, top, n, lat, lon, q, x, a, hours, price, ci, co, ad, img, url, le }]`,
+- `tips`: `[{ id, k, ty, sub, n, lat, lon, q, x, a, hours, price, ci, co, ad, img, url, le }]`,
   Wikivoyage's listings in the tile (German and English guides, CC BY-SA; E5.1) with a few words, hours
   or a website, not on a sight: the group (`see`, `do`, `eat`, `drink`, `buy`, `sleep`, `nature`, `view`,
   `religion`, `health`, `go`, `other`: by its type, else its section or template), its type and
   subtypes (keys into index.json's `wvTypes` `{ key: [de, en] }` and `wvSub` `{ key: [de, en, group] }`:
-  group 1 the price class, 2 stars, 3 and on facilities and cuisine), `top` 1 the guide recommends it,
-  the name, the description and the guide's article (Both: the same place in both guides is one tip),
+  group 1 the price class, 2 stars, 3 and on facilities and cuisine), the name, the description and the guide's article (Both: the same place in both guides is one tip),
   hours and price (Both), check-in, check-out, the address, a picture (as `img`), the website, when it
   was last edited (`le`, "2021-05"). A tip on a sight is the sight's `v` (the same without `id`, `k`,
   `n`, `lat`, `lon`, `q`).
