@@ -1265,6 +1265,8 @@ BEYOND_NOT = NOT_SIGHT_CLASSES | {'Q1549591', 'Q15284', 'Q123705', 'Q2983893', '
                                   'Q20354035', 'Q55488', 'Q27996460', 'Q928830', 'Q27996466', 'Q1793804', 'Q22808403'}
 
 SENTENCE_CHARS = 420
+# a street's points a tile (its name shown where it is, E5.1)
+STREET_AT = 8
 
 
 def tidy(text: str) -> str:
@@ -1619,6 +1621,10 @@ def main():
             c['streets'][name].append(q)
             c['people'][q] = p
             counts['streets'] += 1
+        # (where it is: its ways' middles, 100 m apart at least, up to STREET_AT a tile: its name shows there)
+        at = c.setdefault('streetAt', {}).setdefault(name, [])
+        if len(at) < STREET_AT and all(dist_m(lon, lat, lo, la) > 100 for la, lo in at):
+            at.append([round(lat, 5), round(lon, 5)])
 
     label = lambda q: both((refs.get(q) or {}).get('l'))
 
