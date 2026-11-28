@@ -7,134 +7,137 @@
 # states loosely), a former place (Ostpreußischer Bärenfang), single vineyards and the Landweine (overlapping the regions),
 # a part of a town (Stromberg in Oelde, Walbeck in Geldern), the Mittelrhein (its districts mostly not wine land), the
 # Insel Reichenau's four (its villages not in the data with the municipality's item).
+# `wiki`: German Wikipedia's article on it, by hand: its own (or its name's redirect), else the kind it is one of
+# (Obatzter, Spätzle, Kirschwasser), none for a mere species or a place (Karpfen, Forelle, Kohl; Greußen); the
+# English article by its language link (jobs/explore.py speciality_wikis).
 # The ids: the register's (scripts check: every name the register's for its id).
-gi	name	on	where
-EUGI00000013070	Aachener Printen	town	Aachen
-EUGI00000015952	Aachener Weihnachts-Leberwurst	town	Aachen
-EUGI00000015922	Oecher Puttes	town	Aachen
-EUGI00000014010	Abensberger Spargel	town	Abensberg
-EUGI00000014018	Aischgründer Karpfen	town	Landkreis Erlangen-Höchstadt;Landkreis Neustadt an der Aisch-Bad Windsheim
-EUGI00000013263	Allgäuer Bergkäse	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen
-EUGI00000013262	Allgäuer Emmentaler	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen
-EUGI00000015928	Allgäuer Sennalpkäse	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen
-EUGI00000014374	Weißlacker	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen
-EUGI00000013264	Altenburger Ziegenkäse	town	Landkreis Altenburger Land
-EUGI00000013354	Ammerländer Dielenrauchschinken	town	Landkreis Ammerland
-EUGI00000013353	Ammerländer Schinken	town	Landkreis Ammerland
-EUGI00000014035	Bamberger Hörnla	town	Bamberg
-EUGI00000014277	Bayerische Breze	state	Bayern
-EUGI00000013461	Bayerischer Meerrettich	state	Bayern
-EUGI00000013270	Bayerisches Bier	state	Bayern
-EUGI00000013846	Bayerisches Rindfleisch	state	Bayern
-EUGI00000016612	Bayrisch Blockmalz	state	Bayern
-EUGI00000014542	Obazda	state	Bayern
-EUGI00000016584	Bayerischer Blutwurz	state	Bayern
-EUGI00000016583	Bayerischer Bärwurz	state	Bayern
-EUGI00000015411	Bayerischer Gebirgsenzian	state	Bayern
-EUGI00000015323	Bayerischer Kräuterlikör	state	Bayern
-EUGI00000014876	Beelitzer Spargel	town	Beelitz
-EUGI00000014357	Bornheimer Spargel	town	Bornheim@Rhein-Sieg-Kreis
-EUGI00000013268	Bremer Bier	town	Bremen
-EUGI00000013646	Bremer Klaben	town	Bremen
-EUGI00000013071	Diepholzer Moorschnucke	town	Landkreis Diepholz
-EUGI00000019319	Dithmarscher Gans	town	Kreis Dithmarschen
-EUGI00000014351	Dithmarscher Kohl	town	Kreis Dithmarschen
-EUGI00000013350	Dortmunder Bier	town	Dortmund
-EUGI00000013821	Dresdner Christstollen	town	Dresden
-EUGI00000013998	Düsseldorfer Mostert	town	Düsseldorf
-EUGI00000013969	Eichsfelder Feldgieker	town	Landkreis Eichsfeld
-EUGI00000014005	Filderkraut	town	Filderstadt;Leinfelden-Echterdingen;Ostfildern;Neuhausen auf den Fildern
-EUGI00000015921	Flönz	town	Köln
-EUGI00000013042	Kölsch	town	Köln
-EUGI00000015941	Frankfurter Grüne Soße	town	Frankfurt am Main
-EUGI00000014525	Fränkischer Grünkern	town	Neckar-Odenwald-Kreis;Main-Tauber-Kreis
-EUGI00000014008	Fränkischer Karpfen	town	Oberfranken;Mittelfranken;Unterfranken
-EUGI00000014028	Spargel aus Franken	town	Oberfranken;Mittelfranken;Unterfranken
-EUGI00000014177	Fränkischer Obstler	town	Oberfranken;Mittelfranken;Unterfranken
-EUGI00000014155	Fränkisches Kirschwasser	town	Oberfranken;Mittelfranken;Unterfranken
-EUGI00000014154	Fränkisches Zwetschgenwasser	town	Oberfranken;Mittelfranken;Unterfranken
-EUGI00000014540	Glückstädter Matjes	town	Glückstadt
-EUGI00000013356	Greußener Salami	town	Greußen
-EUGI00000013870	Göttinger Feldkieker	town	Göttingen@Landkreis Göttingen
-EUGI00000013873	Göttinger Stracke	town	Göttingen@Landkreis Göttingen
-EUGI00000013921	Halberstädter Würstchen	town	Halberstadt
-EUGI00000013808	Hessischer Apfelwein	state	Hessen
-EUGI00000013919	Hessischer Handkäse	state	Hessen
-EUGI00000013266	Hofer Bier	town	Hof@Oberfranken
-EUGI00000013831	Hofer Rindfleischwurst	town	Hof@Oberfranken
-EUGI00000013710	Holsteiner Karpfen	town	Kreis Steinburg;Kreis Pinneberg;Kreis Segeberg;Kreis Stormarn;Kreis Plön;Kreis Ostholstein;Neumünster
-EUGI00000013785	Holsteiner Katenschinken	town	Kreis Steinburg;Kreis Pinneberg;Kreis Segeberg;Kreis Stormarn;Kreis Plön;Kreis Ostholstein;Neumünster
-EUGI00000014342	Holsteiner Tilsiter	town	Kreis Steinburg;Kreis Pinneberg;Kreis Segeberg;Kreis Stormarn;Kreis Plön;Kreis Ostholstein;Neumünster
-EUGI00000013888	Hopfen aus der Hallertau	town	Landkreis Pfaffenhofen an der Ilm;Landkreis Kelheim;Landkreis Freising
-EUGI00000014355	Höri Bülle	town	Gaienhofen;Moos@Landkreis Konstanz;Öhningen
-EUGI00000013267	Kulmbacher Bier	town	Kulmbach
-EUGI00000013043	Lübecker Marzipan	town	Lübeck
-EUGI00000013909	Lüneburger Heidekartoffeln	town	Heidekreis;Landkreis Uelzen;Landkreis Lüneburg;Landkreis Harburg;Landkreis Celle
-EUGI00000013044	Lüneburger Heidschnucke	town	Heidekreis;Landkreis Uelzen;Landkreis Lüneburg;Landkreis Harburg;Landkreis Celle
-EUGI00000013351	Mainfranken Bier	town	Unterfranken
-EUGI00000013293	Meißner Fummel	town	Meißen
-EUGI00000013269	Münchener Bier	town	München
-EUGI00000017016	Oktoberfestbier	town	München
-EUGI00000014173	Münchener Kümmel	town	München
-EUGI00000013892	Nieheimer Käse	town	Nieheim
-EUGI00000014948	Nordhessische Ahle Wurscht	town	Regierungsbezirk Kassel
-EUGI00000013499	Nürnberger Bratwürste	town	Nürnberg
-EUGI00000017287	Nürnberger Glühwein	town	Nürnberg
-EUGI00000013045	Nürnberger Lebkuchen	town	Nürnberg
-EUGI00000015973	Oberlausitzer Biokarpfen	town	Landkreis Görlitz;Landkreis Bautzen
-EUGI00000013502	Oberpfälzer Karpfen	town	Oberpfalz
-EUGI00000013265	Odenwälder Frühstückskäse	town	Odenwaldkreis;Neckar-Odenwald-Kreis
-EUGI00000016745	Peitzer Karpfen	town	Peitz
-EUGI00000013359	Reuther Bier	town	Reuth bei Erbendorf
-EUGI00000013951	Rheinisches Apfelkraut	town	Regierungsbezirk Köln;Regierungsbezirk Düsseldorf
-EUGI00000013987	Rheinisches Zuckerrübenkraut	town	Regierungsbezirk Köln;Regierungsbezirk Düsseldorf
-EUGI00000013826	Salzwedeler Baumkuchen	town	Salzwedel
-EUGI00000013922	Schrobenhausener Spargel	town	Schrobenhausen
-EUGI00000013355	Schwarzwaldforelle	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut
-EUGI00000013046	Schwarzwälder Schinken	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut
-EUGI00000014146	Schwarzwälder Himbeergeist	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut
-EUGI00000014085	Schwarzwälder Kirschwasser	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut
-EUGI00000014202	Schwarzwälder Mirabellenwasser	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut
-EUGI00000014203	Schwarzwälder Williamsbirne	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut
-EUGI00000014204	Schwarzwälder Zwetschgenwasser	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut
-EUGI00000013357	Schwäbisch-Hällisches Qualitätsschweinefleisch	town	Landkreis Schwäbisch Hall;Hohenlohekreis
-EUGI00000013631	Schwäbische Maultaschen	state	Baden-Württemberg
-EUGI00000013792	Schwäbische Spätzle	state	Baden-Württemberg
-EUGI00000014006	Spalt Spalter	town	Spalt
-EUGI00000013272	Spreewälder Gurken	town	Landkreis Dahme-Spreewald;Landkreis Oberspreewald-Lausitz
-EUGI00000017300	Spreewälder Gurkensülze	town	Landkreis Dahme-Spreewald;Landkreis Oberspreewald-Lausitz
-EUGI00000013273	Spreewälder Meerrettich	town	Landkreis Dahme-Spreewald;Landkreis Oberspreewald-Lausitz
-EUGI00000013893	Tettnanger Hopfen	town	Tettnang
-EUGI00000017288	Thüringer Glühwein	state	Thüringen
-EUGI00000013530	Thüringer Leberwurst	state	Thüringen
-EUGI00000013531	Thüringer Rostbratwurst	state	Thüringen
-EUGI00000013532	Thüringer Rotwurst	state	Thüringen
-EUGI00000014034	Weideochse vom Limpurger Rind	town	Landkreis Schwäbisch Hall
-EUGI00000014329	Westfälischer Knochenschinken	town	Regierungsbezirk Münster;Regierungsbezirk Detmold;Regierungsbezirk Arnsberg
-EUGI00000014372	Westfälischer Pumpernickel	town	Regierungsbezirk Münster;Regierungsbezirk Detmold;Regierungsbezirk Arnsberg
-EUGI00000014213	Benediktbeurer Klosterlikör	town	Benediktbeuern
-EUGI00000014153	Berliner Kümmel	town	Berlin
-EUGI00000014205	Chiemseer Klosterlikör	town	Chiemsee@Landkreis Rosenheim
-EUGI00000015317	Emsländer Korn	town	Landkreis Emsland
-EUGI00000014197	Ettaler Klosterlikör	town	Ettal
-EUGI00000014134	Hamburger Kümmel	town	Hamburg
-EUGI00000015318	Haselünner Korn	town	Haselünne
-EUGI00000016334	Hohenloher Birnenbrand	town	Hohenlohekreis
-EUGI00000015320	Münsterländer Korn	town	Kreis Borken;Kreis Coesfeld;Kreis Steinfurt;Kreis Warendorf;Münster
-EUGI00000014209	Ostfriesischer Korngenever	town	Landkreis Aurich;Landkreis Leer;Landkreis Wittmund;Emden
-EUGI00000015322	Pfälzer Weinbrand	town	Landkreis Bad Dürkheim;Landkreis Südliche Weinstraße;Landkreis Germersheim;Rhein-Pfalz-Kreis;Landkreis Kaiserslautern;Landkreis Kusel;Donnersbergkreis;Landkreis Südwestpfalz;Landau in der Pfalz;Neustadt an der Weinstraße;Speyer;Ludwigshafen am Rhein;Frankenthal (Pfalz);Kaiserslautern;Pirmasens;Zweibrücken
-EUGI00000014132	Rheinberger Kräuter	town	Rheinberg
-EUGI00000015321	Sendenhorster Korn	town	Sendenhorst
-EUGI00000015412	Steinhäger	town	Steinhagen@Kreis Gütersloh
-EUGI00000003386	Ahr	wine	Landkreis Ahrweiler
-EUGI00000004643	Baden	wine	Regierungsbezirk Freiburg;Regierungsbezirk Karlsruhe
-EUGI00000004645	Franken	wine	Unterfranken
-EUGI00000004646	Hessische Bergstraße	wine	Landkreis Bergstraße
-EUGI00000004648	Mosel	wine	Landkreis Bernkastel-Wittlich;Landkreis Cochem-Zell;Landkreis Trier-Saarburg;Trier
-EUGI00000004650	Nahe	wine	Landkreis Bad Kreuznach
-EUGI00000004651	Pfalz	wine	Landkreis Bad Dürkheim;Landkreis Südliche Weinstraße;Neustadt an der Weinstraße;Landau in der Pfalz
-EUGI00000004653	Rheingau	wine	Rheingau-Taunus-Kreis
-EUGI00000004654	Rheinhessen	wine	Landkreis Mainz-Bingen;Landkreis Alzey-Worms;Mainz;Worms
-EUGI00000004655	Saale-Unstrut	wine	Burgenlandkreis;Saalekreis
-EUGI00000004665	Sachsen	wine	Landkreis Meißen;Dresden
-EUGI00000004656	Württemberg	wine	Regierungsbezirk Stuttgart
+gi	name	on	where	wiki
+EUGI00000013070	Aachener Printen	town	Aachen	Aachener Printen
+EUGI00000015952	Aachener Weihnachts-Leberwurst	town	Aachen	Aachener Weihnachts-Leberwurst
+EUGI00000015922	Oecher Puttes	town	Aachen	Oecher Puttes
+EUGI00000014010	Abensberger Spargel	town	Abensberg	Gemüsespargel
+EUGI00000014018	Aischgründer Karpfen	town	Landkreis Erlangen-Höchstadt;Landkreis Neustadt an der Aisch-Bad Windsheim	
+EUGI00000013263	Allgäuer Bergkäse	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen	Allgäuer Bergkäse
+EUGI00000013262	Allgäuer Emmentaler	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen	Emmentaler
+EUGI00000015928	Allgäuer Sennalpkäse	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen	Allgäuer Sennalpkäse
+EUGI00000014374	Weißlacker	town	Landkreis Oberallgäu;Landkreis Ostallgäu;Landkreis Unterallgäu;Landkreis Lindau (Bodensee);Kempten (Allgäu);Kaufbeuren;Memmingen	Weißlacker
+EUGI00000013264	Altenburger Ziegenkäse	town	Landkreis Altenburger Land	Altenburger Ziegenkäse
+EUGI00000013354	Ammerländer Dielenrauchschinken	town	Landkreis Ammerland	Ammerländer Schinken
+EUGI00000013353	Ammerländer Schinken	town	Landkreis Ammerland	Ammerländer Schinken
+EUGI00000014035	Bamberger Hörnla	town	Bamberg	Bamberger Hörnchen (Kartoffel)
+EUGI00000014277	Bayerische Breze	state	Bayern	Brezel
+EUGI00000013461	Bayerischer Meerrettich	state	Bayern	Meerrettich
+EUGI00000013270	Bayerisches Bier	state	Bayern	Bayerisches Bier
+EUGI00000013846	Bayerisches Rindfleisch	state	Bayern	
+EUGI00000016612	Bayrisch Blockmalz	state	Bayern	Bayrisch Blockmalz
+EUGI00000014542	Obazda	state	Bayern	Obatzter
+EUGI00000016584	Bayerischer Blutwurz	state	Bayern	Blutwurz
+EUGI00000016583	Bayerischer Bärwurz	state	Bayern	
+EUGI00000015411	Bayerischer Gebirgsenzian	state	Bayern	Enzian (Spirituose)
+EUGI00000015323	Bayerischer Kräuterlikör	state	Bayern	
+EUGI00000014876	Beelitzer Spargel	town	Beelitz	Gemüsespargel
+EUGI00000014357	Bornheimer Spargel	town	Bornheim@Rhein-Sieg-Kreis	Bornheimer Spargel
+EUGI00000013268	Bremer Bier	town	Bremen	
+EUGI00000013646	Bremer Klaben	town	Bremen	Bremer Klaben
+EUGI00000013071	Diepholzer Moorschnucke	town	Landkreis Diepholz	Moorschnucke
+EUGI00000019319	Dithmarscher Gans	town	Kreis Dithmarschen	
+EUGI00000014351	Dithmarscher Kohl	town	Kreis Dithmarschen	
+EUGI00000013350	Dortmunder Bier	town	Dortmund	Export (Bier)
+EUGI00000013821	Dresdner Christstollen	town	Dresden	Stollen (Gebäck)
+EUGI00000013998	Düsseldorfer Mostert	town	Düsseldorf	ABB-Senf
+EUGI00000013969	Eichsfelder Feldgieker	town	Landkreis Eichsfeld	Feldkieker
+EUGI00000014005	Filderkraut	town	Filderstadt;Leinfelden-Echterdingen;Ostfildern;Neuhausen auf den Fildern	Spitzkohl
+EUGI00000015921	Flönz	town	Köln	Flönz
+EUGI00000013042	Kölsch	town	Köln	Kölsch (Bier)
+EUGI00000015941	Frankfurter Grüne Soße	town	Frankfurt am Main	Frankfurter Grüne Soße
+EUGI00000014525	Fränkischer Grünkern	town	Neckar-Odenwald-Kreis;Main-Tauber-Kreis	Grünkern
+EUGI00000014008	Fränkischer Karpfen	town	Oberfranken;Mittelfranken;Unterfranken	
+EUGI00000014028	Spargel aus Franken	town	Oberfranken;Mittelfranken;Unterfranken	Gemüsespargel
+EUGI00000014177	Fränkischer Obstler	town	Oberfranken;Mittelfranken;Unterfranken	Obstbrand
+EUGI00000014155	Fränkisches Kirschwasser	town	Oberfranken;Mittelfranken;Unterfranken	Kirschwasser
+EUGI00000014154	Fränkisches Zwetschgenwasser	town	Oberfranken;Mittelfranken;Unterfranken	Zwetschgenwasser
+EUGI00000014540	Glückstädter Matjes	town	Glückstadt	Matjes
+EUGI00000013356	Greußener Salami	town	Greußen	
+EUGI00000013870	Göttinger Feldkieker	town	Göttingen@Landkreis Göttingen	Feldkieker
+EUGI00000013873	Göttinger Stracke	town	Göttingen@Landkreis Göttingen	Göttinger Stracke
+EUGI00000013921	Halberstädter Würstchen	town	Halberstadt	Halberstädter Würstchen- und Konservenvertrieb
+EUGI00000013808	Hessischer Apfelwein	state	Hessen	Apfelwein
+EUGI00000013919	Hessischer Handkäse	state	Hessen	Handkäse
+EUGI00000013266	Hofer Bier	town	Hof@Oberfranken	
+EUGI00000013831	Hofer Rindfleischwurst	town	Hof@Oberfranken	Hofer Rindfleischwurst
+EUGI00000013710	Holsteiner Karpfen	town	Kreis Steinburg;Kreis Pinneberg;Kreis Segeberg;Kreis Stormarn;Kreis Plön;Kreis Ostholstein;Neumünster	
+EUGI00000013785	Holsteiner Katenschinken	town	Kreis Steinburg;Kreis Pinneberg;Kreis Segeberg;Kreis Stormarn;Kreis Plön;Kreis Ostholstein;Neumünster	Holsteiner Katenschinken
+EUGI00000014342	Holsteiner Tilsiter	town	Kreis Steinburg;Kreis Pinneberg;Kreis Segeberg;Kreis Stormarn;Kreis Plön;Kreis Ostholstein;Neumünster	Tilsiter
+EUGI00000013888	Hopfen aus der Hallertau	town	Landkreis Pfaffenhofen an der Ilm;Landkreis Kelheim;Landkreis Freising	Hallertau
+EUGI00000014355	Höri Bülle	town	Gaienhofen;Moos@Landkreis Konstanz;Öhningen	Höri-Bülle
+EUGI00000013267	Kulmbacher Bier	town	Kulmbach	Kulmbacher Brauerei
+EUGI00000013043	Lübecker Marzipan	town	Lübeck	Lübecker Marzipan
+EUGI00000013909	Lüneburger Heidekartoffeln	town	Heidekreis;Landkreis Uelzen;Landkreis Lüneburg;Landkreis Harburg;Landkreis Celle	
+EUGI00000013044	Lüneburger Heidschnucke	town	Heidekreis;Landkreis Uelzen;Landkreis Lüneburg;Landkreis Harburg;Landkreis Celle	Heidschnucke
+EUGI00000013351	Mainfranken Bier	town	Unterfranken	
+EUGI00000013293	Meißner Fummel	town	Meißen	Meißner Fummel
+EUGI00000013269	Münchener Bier	town	München	Münchner Bier
+EUGI00000017016	Oktoberfestbier	town	München	Märzenbier
+EUGI00000014173	Münchener Kümmel	town	München	
+EUGI00000013892	Nieheimer Käse	town	Nieheim	Nieheimer Käse
+EUGI00000014948	Nordhessische Ahle Wurscht	town	Regierungsbezirk Kassel	Nordhessische Ahle Wurscht
+EUGI00000013499	Nürnberger Bratwürste	town	Nürnberg	Bratwurst
+EUGI00000017287	Nürnberger Glühwein	town	Nürnberg	Glühwein
+EUGI00000013045	Nürnberger Lebkuchen	town	Nürnberg	Nürnberger Lebkuchen
+EUGI00000015973	Oberlausitzer Biokarpfen	town	Landkreis Görlitz;Landkreis Bautzen	
+EUGI00000013502	Oberpfälzer Karpfen	town	Oberpfalz	
+EUGI00000013265	Odenwälder Frühstückskäse	town	Odenwaldkreis;Neckar-Odenwald-Kreis	Odenwälder Frühstückskäse
+EUGI00000016745	Peitzer Karpfen	town	Peitz	
+EUGI00000013359	Reuther Bier	town	Reuth bei Erbendorf	
+EUGI00000013951	Rheinisches Apfelkraut	town	Regierungsbezirk Köln;Regierungsbezirk Düsseldorf	Apfelkraut
+EUGI00000013987	Rheinisches Zuckerrübenkraut	town	Regierungsbezirk Köln;Regierungsbezirk Düsseldorf	Zuckerrübensirup
+EUGI00000013826	Salzwedeler Baumkuchen	town	Salzwedel	Baumkuchen
+EUGI00000013922	Schrobenhausener Spargel	town	Schrobenhausen	Gemüsespargel
+EUGI00000013355	Schwarzwaldforelle	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut	
+EUGI00000013046	Schwarzwälder Schinken	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut	Schwarzwälder Schinken
+EUGI00000014146	Schwarzwälder Himbeergeist	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut	Himbeergeist
+EUGI00000014085	Schwarzwälder Kirschwasser	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut	Kirschwasser
+EUGI00000014202	Schwarzwälder Mirabellenwasser	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut	
+EUGI00000014203	Schwarzwälder Williamsbirne	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut	Williams Christ
+EUGI00000014204	Schwarzwälder Zwetschgenwasser	town	Landkreis Freudenstadt;Landkreis Calw;Schwarzwald-Baar-Kreis;Landkreis Breisgau-Hochschwarzwald;Ortenaukreis;Landkreis Rottweil;Landkreis Emmendingen;Landkreis Lörrach;Landkreis Waldshut	Zwetschgenwasser
+EUGI00000013357	Schwäbisch-Hällisches Qualitätsschweinefleisch	town	Landkreis Schwäbisch Hall;Hohenlohekreis	Schwäbisch-Hällisches Landschwein
+EUGI00000013631	Schwäbische Maultaschen	state	Baden-Württemberg	Maultasche
+EUGI00000013792	Schwäbische Spätzle	state	Baden-Württemberg	Spätzle
+EUGI00000014006	Spalt Spalter	town	Spalt	Spalt Spalter
+EUGI00000013272	Spreewälder Gurken	town	Landkreis Dahme-Spreewald;Landkreis Oberspreewald-Lausitz	Spreewälder Gurken
+EUGI00000017300	Spreewälder Gurkensülze	town	Landkreis Dahme-Spreewald;Landkreis Oberspreewald-Lausitz	
+EUGI00000013273	Spreewälder Meerrettich	town	Landkreis Dahme-Spreewald;Landkreis Oberspreewald-Lausitz	Meerrettich
+EUGI00000013893	Tettnanger Hopfen	town	Tettnang	Hopfenanbaugebiet Tettnang
+EUGI00000017288	Thüringer Glühwein	state	Thüringen	Glühwein
+EUGI00000013530	Thüringer Leberwurst	state	Thüringen	Thüringer Leberwurst
+EUGI00000013531	Thüringer Rostbratwurst	state	Thüringen	Bratwurst
+EUGI00000013532	Thüringer Rotwurst	state	Thüringen	Thüringer Rotwurst
+EUGI00000014034	Weideochse vom Limpurger Rind	town	Landkreis Schwäbisch Hall	Limpurger
+EUGI00000014329	Westfälischer Knochenschinken	town	Regierungsbezirk Münster;Regierungsbezirk Detmold;Regierungsbezirk Arnsberg	Westfälischer Schinken
+EUGI00000014372	Westfälischer Pumpernickel	town	Regierungsbezirk Münster;Regierungsbezirk Detmold;Regierungsbezirk Arnsberg	Pumpernickel
+EUGI00000014213	Benediktbeurer Klosterlikör	town	Benediktbeuern	
+EUGI00000014153	Berliner Kümmel	town	Berlin	
+EUGI00000014205	Chiemseer Klosterlikör	town	Chiemsee@Landkreis Rosenheim	
+EUGI00000015317	Emsländer Korn	town	Landkreis Emsland	
+EUGI00000014197	Ettaler Klosterlikör	town	Ettal	
+EUGI00000014134	Hamburger Kümmel	town	Hamburg	
+EUGI00000015318	Haselünner Korn	town	Haselünne	
+EUGI00000016334	Hohenloher Birnenbrand	town	Hohenlohekreis	
+EUGI00000015320	Münsterländer Korn	town	Kreis Borken;Kreis Coesfeld;Kreis Steinfurt;Kreis Warendorf;Münster	
+EUGI00000014209	Ostfriesischer Korngenever	town	Landkreis Aurich;Landkreis Leer;Landkreis Wittmund;Emden	Ostfriesischer Korngenever
+EUGI00000015322	Pfälzer Weinbrand	town	Landkreis Bad Dürkheim;Landkreis Südliche Weinstraße;Landkreis Germersheim;Rhein-Pfalz-Kreis;Landkreis Kaiserslautern;Landkreis Kusel;Donnersbergkreis;Landkreis Südwestpfalz;Landau in der Pfalz;Neustadt an der Weinstraße;Speyer;Ludwigshafen am Rhein;Frankenthal (Pfalz);Kaiserslautern;Pirmasens;Zweibrücken	Weinbrand
+EUGI00000014132	Rheinberger Kräuter	town	Rheinberg	Underberg
+EUGI00000015321	Sendenhorster Korn	town	Sendenhorst	
+EUGI00000015412	Steinhäger	town	Steinhagen@Kreis Gütersloh	Steinhäger
+EUGI00000003386	Ahr	wine	Landkreis Ahrweiler	Ahr (Weinanbaugebiet)
+EUGI00000004643	Baden	wine	Regierungsbezirk Freiburg;Regierungsbezirk Karlsruhe	Baden (Weinanbaugebiet)
+EUGI00000004645	Franken	wine	Unterfranken	Franken (Weinanbaugebiet)
+EUGI00000004646	Hessische Bergstraße	wine	Landkreis Bergstraße	Hessische Bergstraße
+EUGI00000004648	Mosel	wine	Landkreis Bernkastel-Wittlich;Landkreis Cochem-Zell;Landkreis Trier-Saarburg;Trier	Mosel (Weinanbaugebiet)
+EUGI00000004650	Nahe	wine	Landkreis Bad Kreuznach	Nahe (Weinanbaugebiet)
+EUGI00000004651	Pfalz	wine	Landkreis Bad Dürkheim;Landkreis Südliche Weinstraße;Neustadt an der Weinstraße;Landau in der Pfalz	Pfalz (Weinanbaugebiet)
+EUGI00000004653	Rheingau	wine	Rheingau-Taunus-Kreis	Rheingau (Weinanbaugebiet)
+EUGI00000004654	Rheinhessen	wine	Landkreis Mainz-Bingen;Landkreis Alzey-Worms;Mainz;Worms	Rheinhessen (Weinanbaugebiet)
+EUGI00000004655	Saale-Unstrut	wine	Burgenlandkreis;Saalekreis	Saale-Unstrut (Weinanbaugebiet)
+EUGI00000004665	Sachsen	wine	Landkreis Meißen;Dresden	Sachsen (Weinanbaugebiet)
+EUGI00000004656	Württemberg	wine	Regierungsbezirk Stuttgart	Württemberg (Weinanbaugebiet)

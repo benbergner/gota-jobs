@@ -645,13 +645,29 @@ def specialities(cache: str) -> list[dict]:
         for line in fh:
             if line.startswith('#') or line.startswith('gi\t') or not line.strip():
                 continue
-            gi, name, on, where = line.rstrip('\n').split('\t')
+            gi, name, on, where, wiki = (line.rstrip('\n').split('\t') + [''])[:5]
             g = reg.get(gi)
             if not g or name not in g['protectedNames'] or g.get('status') != 'registered':
                 log(f'  specialities.tsv: {gi} {name} is not the register\'s (or no longer registered)')
                 continue
-            out.append({'gi': gi, 'n': name, 'on': on, 'where': [w.split('@') for w in where.split(';')], 'k': g['giType'], 't': g['productType'].lower()})
+            out.append({'gi': gi, 'n': name, 'on': on, 'where': [w.split('@') for w in where.split(';')], 'k': g['giType'], 't': g['productType'].lower(), 'wiki': wiki})
+    en = speciality_wikis(sorted({sp['wiki'] for sp in out if sp['wiki']}), cache)
+    for sp in out:
+        wiki = sp.pop('wiki')
+        if wiki:
+            sp['w'] = {'de': wiki, **({'en': en[wiki]} if en.get(wiki) else {})}
     return out
+
+
+def speciality_wikis(titles: list[str], cache: str) -> dict[str, str | None]:
+    """Each German article's English one (its language link), for the specialities' links."""
+    def fetch(batch):
+        q = urllib.parse.urlencode({'action': 'query', 'titles': '|'.join(batch), 'prop': 'langlinks', 'lllang': 'en', 'lllimit': 'max', 'format': 'json'})
+        with urllib.request.urlopen(urllib.request.Request('https://de.wikipedia.org/w/api.php?' + q, headers={'User-Agent': USER_AGENT}), timeout=60) as res:
+            d = json.load(res)['query']
+        norm = {n['to']: n['from'] for n in d.get('normalized', [])}
+        return {norm.get(pg['title'], pg['title']): (pg.get('langlinks') or [{}])[0].get('*') for pg in d['pages'].values()}
+    return cached(os.path.join(cache, 'speciality-wikis.jsonl'), titles, 40, fetch)
 
 
 def place_specialities(specs: list[dict], town_qs: set[str], state_qs: set[str], anc: dict, names: dict) -> dict[str, list[dict]]:
@@ -662,7 +678,7 @@ def place_specialities(specs: list[dict], town_qs: set[str], state_qs: set[str],
     ups = {t: {label(a) for a in anc.get(t) or []} for t in town_qs}
     mines = {t: label(t) for t in town_qs | state_qs}
     for sp in specs:
-        rec = {'n': sp['n'], 'k': sp['k'], 't': sp['t'], 'gi': sp['gi']}
+        rec = {'n': sp['n'], 'k': sp['k'], 't': sp['t'], 'gi': sp['gi'], **({'w': sp['w']} if 'w' in sp else {})}
         hit = False
         for t in (state_qs if sp['on'] == 'state' else town_qs):
             up, mine = ups.get(t, set()), mines[t]

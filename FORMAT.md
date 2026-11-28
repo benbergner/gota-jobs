@@ -240,9 +240,10 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
   and set there (P840) with 5 or more sitelinks, the best known first: the title (Both), the year (P577),
   what it is (`film`, `series`, `episode`, `book`, `comic`, `song`, `music`, `album`, `game`, `play`,
   `opera`, `musical`; by its P31) and its articles. `towns` also `lived` and `died`: up to 4 people who
-  lived (P551) or died (P20) there, not one born there (as `people`'s), and `sp`: `[{ n, k, t, gi }]` its
+  lived (P551) or died (P20) there, not one born there (as `people`'s), and `sp`: `[{ n, k, t, gi, w? }]` its
   protected specialities (eAmbrosia, the EU's register; where each comes from: jobs/specialities.tsv, by
-  the towns' P131 units): the name, `PDO`/`PGI`/`GI`, `food`/`wine`/`spirit`, the register's id.
+  the towns' P131 units): the name, `PDO`/`PGI`/`GI`, `food`/`wine`/`spirit`, the register's id, its
+  Wikipedia article `{ de, en? }` (the table's `wiki`, English by its language link).
 - `census`: `[[lat, lon, people, age, rent, owners, empty, built], …]`, Zensus 2022's square kilometres
   in the tile (© Destatis, dl-de/by-2-0): average age, net cold rent (€/m²), owners (%), empty homes
   (%), the decade most houses were built in (0 before 1919, 1 1919–1949, 2 1950s … 8 2010–2015, 9 2016
