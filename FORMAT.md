@@ -219,6 +219,14 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
 - `plants`: `[{ id, kind, name, meadow, trees, ha, line }]`, OSM's orchards and vineyards of 0.5 ha or
   more touching the tile: `orchard` or `vineyard`, a meadow orchard (1), `trees` as tagged, the area,
   the outline (15 m simplified).
+- `tips`: `[{ id, k, n, lat, lon, q, x, a, hours, price, url, y }]`, Wikivoyage's listings in the tile
+  (German and English guides, CC BY-SA; E5.1) with a description, not on a sight: `see`, `do`, `eat`,
+  `drink`, `buy`, `sleep` (by the section or template), the name, the description and the guide's
+  article (Both: the same place in both guides is one tip), hours and price (Both), the website, the
+  year it was last edited. A tip on a sight is the sight's `v` (the same without `id`, `k`, `n`, `lat`, `lon`, `q`).
+- `days`: `[{ k, md, y, s, t, f, p }]`, dates to the day (Gregorian, from 1583; E5.1 on this day):
+  `born` (a town's `t` person `p`, as `people`'s, with `f` their sitelinks), `built` (P571), `opened`
+  (P1619), `gone` (P576), `event` (P585) of the sight `s` in the tile; `md` month × 100 + day, `y` the year.
 - `towns` also have `old`: up to 4 old photos (as `img`, with `y` the year where Commons has it).
 - `census`: `[[lat, lon, people, age, rent, owners, empty, built], …]`, Zensus 2022's square kilometres
   in the tile (© Destatis, dl-de/by-2-0): average age, net cold rent (€/m²), owners (%), empty homes

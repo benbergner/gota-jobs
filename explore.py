@@ -1015,6 +1015,218 @@ def plants(pbf: str, cache: str) -> list[dict]:
     return h.areas
 
 
+# Wikivoyage's listings (E5.1): from the dumps (dumps.wikimedia.org/<lang>wikivoyage/latest/
+# <lang>wikivoyage-latest-pages-articles.xml.bz2), by the section they're in (de) or their template (en)
+WV_SECTION = {'de': {'Sehenswürdigkeiten': 'see', 'Aktivitäten': 'do', 'Küche': 'eat', 'Nachtleben': 'drink', 'Einkaufen': 'buy', 'Unterkunft': 'sleep'},
+              'en': {'See': 'see', 'Do': 'do', 'Eat': 'eat', 'Drink': 'drink', 'Buy': 'buy', 'Sleep': 'sleep'}}
+WV_TEMPLATE = re.compile(r'\{\{\s*(vCard|see|do|eat|drink|buy|sleep|listing)\s*\|', re.I)
+WV_TEXT_MIN = 25
+# (a listing that only points elsewhere: "Hier gibt es bei Wikivoyage mehr über den Dom", "siehe Altstadt", "see Old Town")
+WV_POINTER = re.compile(r'(?i)wikivoyage|^(siehe|→)|^see (the |also |under |above |below )?(article|section|entry|listing|under|above|below|also)\b|eigener artikel|own article')
+
+
+def wiki_split(s: str) -> list[str]:
+    """A template's parameters: split at the bars outside nested templates and links."""
+    parts, cur, depth, i = [], [], 0, 0
+    while i < len(s):
+        two = s[i:i + 2]
+        if two in ('{{', '[['):
+            depth += 1
+            cur.append(two)
+            i += 2
+        elif two in ('}}', ']]'):
+            depth -= 1
+            cur.append(two)
+            i += 2
+        elif s[i] == '|' and depth == 0:
+            parts.append(''.join(cur))
+            cur = []
+            i += 1
+        else:
+            cur.append(s[i])
+            i += 1
+    parts.append(''.join(cur))
+    return parts
+
+
+def wiki_plain(s: str) -> str:
+    """Wikitext as plain text: links' labels, no templates, references, comments, markup or tags."""
+    s = re.sub(r'(?s)<!--.*?-->|<ref[^>]*/>|<ref[^>]*>.*?</ref>', '', s)
+    for _ in range(3):
+        s = re.sub(r'\{\{[^{}]*\}\}', '', s)
+    s = re.sub(r'\[\[(?:[^|\]]*\|)?([^\]]*)\]\]', r'\1', s)
+    s = re.sub(r'\[https?://\S+\s+([^\]]+)\]', r'\1', s)
+    s = re.sub(r'\[https?://\S+\]', '', s)
+    s = re.sub(r"'{2,}", '', s)
+    s = re.sub(r'<br\s*/?>', ' ', s)
+    s = re.sub(r'<[^>]+>', '', s)
+    return re.sub(r'\s+', ' ', html.unescape(s)).strip(' :;,-–')
+
+
+def wv_listings(path: str, lang: str) -> list[dict]:
+    """A dump's listings in Germany's box (or with an item, its position found later) with a description."""
+    import bz2
+    import xml.etree.ElementTree as ET
+    out, title, ns = [], None, None
+    for _, el in ET.iterparse(bz2.open(path)):
+        tag = el.tag.rsplit('}', 1)[-1]
+        if tag == 'title':
+            title = el.text
+        elif tag == 'ns':
+            ns = el.text
+        elif tag == 'text' and el.text and title and ns == '0':
+            text = el.text
+            heads = [(m.start(), m.group(1).strip()) for m in re.finditer(r'(?m)^==\s*([^=].*?)\s*==\s*$', text)]
+            for m in WV_TEMPLATE.finditer(text):
+                sec = next((h for at, h in reversed(heads) if at < m.start()), '')
+                kind = WV_SECTION[lang].get(sec)
+                tpl = m.group(1).lower()
+                if lang == 'en' and tpl in WV_SECTION['en'].values() and tpl != 'listing':
+                    kind = tpl
+                if not kind:
+                    continue
+                j, depth = m.start(), 0
+                while j < len(text):
+                    if text.startswith('{{', j):
+                        depth += 1
+                        j += 2
+                    elif text.startswith('}}', j):
+                        depth -= 1
+                        j += 2
+                        if depth == 0:
+                            break
+                    else:
+                        j += 1
+                kv = {}
+                for p in wiki_split(text[m.end():j - 2]):
+                    if '=' in p:
+                        k, v = p.split('=', 1)
+                        kv[k.strip().lower()] = v.strip()
+                # (the description in the template, else the text after it on its line, as de's often are)
+                after = text[j:text.find('\n', j) if '\n' in text[j:] else len(text)]
+                desc = wiki_plain(kv.get('description') or kv.get('content') or after)
+                name = wiki_plain(kv.get('name', ''))
+                if not name or len(desc) < WV_TEXT_MIN:
+                    continue
+                try:
+                    la, lo = float(kv.get('lat', '').replace(',', '.')), float(kv.get('long', kv.get('lon', '')).replace(',', '.'))
+                except ValueError:
+                    la = lo = None
+                q = kv.get('wikidata', '').strip().upper() or None
+                if la is None and not q:
+                    continue
+                if la is not None and not (GEO_BOX[1] < la < GEO_BOX[3] and GEO_BOX[0] < lo < GEO_BOX[2]):
+                    continue
+                y = re.match(r'(\d{4})', kv.get('lastedit', ''))
+                url = kv.get('url', '').strip()
+                out.append({k: v for k, v in (
+                    ('k', kind), ('n', name), ('lat', la), ('lon', lo), ('q', q if q and re.fullmatch(r'Q\d+', q) else None),
+                    ('x', desc), ('hours', wiki_plain(kv.get('hours', '')) or None), ('price', wiki_plain(kv.get('price', '')) or None),
+                    ('url', url if re.match(r'https?://', url) else None), ('a', title), ('y', int(y.group(1)) if y else None)) if v is not None}
+                )
+        if tag == 'page':
+            el.clear()
+    return out
+
+
+def wikivoyage(folder: str, cache: str) -> dict[str, list[dict]]:
+    """Each language's listings (cached in cache/explore-wikivoyage-<lang>.json.gz, read again when the dump is newer)."""
+    out = {}
+    for lang in LANGS:
+        dump = os.path.join(folder, f'{lang}.xml.bz2')
+        path = os.path.join(cache, f'explore-wikivoyage-{lang}.json.gz')
+        if os.path.exists(path) and (not os.path.exists(dump) or os.path.getmtime(path) > os.path.getmtime(dump)):
+            with gzip.open(path, 'rt', encoding='utf-8') as fh:
+                out[lang] = json.load(fh)
+            continue
+        if not os.path.exists(dump):
+            log(f'  wikivoyage: no {dump}')
+            out[lang] = []
+            continue
+        out[lang] = wv_listings(dump, lang)
+        log(f'  wikivoyage {lang}: {len(out[lang])} listings with a description')
+        with gzip.open(path, 'wt', encoding='utf-8') as fh:
+            json.dump(out[lang], fh, ensure_ascii=False)
+    return out
+
+
+def tips(wv: dict[str, list[dict]], geo: dict, facts: dict) -> list[dict]:
+    """
+    The listings with a position (their own, else their item's), the same place in both guides one tip
+    (the same item, or the same name within 150 m): its texts in both languages.
+    """
+    merged: list[dict] = []
+    by_q: dict[str, dict] = {}
+    grid: dict[tuple, list[dict]] = collections.defaultdict(list)
+    norm = lambda s: re.sub(r'\W+', '', s.lower())
+    for lang in LANGS:
+        for r in wv.get(lang, []):
+            if WV_POINTER.search(r['x']):
+                continue
+            la, lo = r.get('lat'), r.get('lon')
+            if la is None:
+                at = r.get('q') and (geo.get(r['q']) or (facts.get(r['q']) or {}).get('at'))
+                if not at:
+                    continue
+                la, lo = at[0], at[1]
+            if not (GEO_BOX[1] < la < GEO_BOX[3] and GEO_BOX[0] < lo < GEO_BOX[2]):
+                continue
+            key = (round(la * 100), round(lo * 100))
+            same = by_q.get(r['q']) if r.get('q') else None
+            if not same:
+                n = norm(r['n'])
+                same = next((t for dla in (-1, 0, 1) for dlo in (-1, 0, 1) for t in grid[(key[0] + dla, key[1] + dlo)]
+                             if norm(t['n']) == n and dist_m(lo, la, t['lon'], t['lat']) < 150), None)
+            if same:
+                if lang not in same['x']:
+                    same['x'][lang] = r['x']
+                    same['a'][lang] = r['a']
+                    for k in ('hours', 'price'):
+                        if r.get(k):
+                            same.setdefault(k, {})[lang] = r[k]
+                same.setdefault('url', r.get('url'))
+                continue
+            t = {'k': r['k'], 'n': r['n'], 'lat': round(la, 5), 'lon': round(lo, 5), 'x': {lang: r['x']}, 'a': {lang: r['a']}}
+            for k in ('hours', 'price'):
+                if r.get(k):
+                    t[k] = {lang: r[k]}
+            for k in ('q', 'url', 'y'):
+                if r.get(k):
+                    t[k] = r[k]
+            merged.append(t)
+            grid[key].append(t)
+            if r.get('q'):
+                by_q[r['q']] = t
+    for i, t in enumerate(merged):
+        t['id'] = f"wv{i}"
+    return merged
+
+
+# On this day (E5.1): the dates to the day of the people born in the towns and of the sights, Gregorian only
+DAY_PROPS = {'P569': 'born', 'P571': 'built', 'P1619': 'opened', 'P576': 'gone', 'P585': 'event'}
+DAY_FROM = 1583
+
+
+def days(qs: list[str], cache: str) -> dict[str, list | None]:
+    """Each item's dates to the day: [[kind, year, month, day], …] (precision 11, the Gregorian calendar, from DAY_FROM)."""
+    def fetch(batch):
+        # (in the order written: the service's optimizer starts from the precision, all of Wikidata, and times out)
+        props = ' '.join(f'(p:{p} psv:{p} "{k}")' for p, k in DAY_PROPS.items())
+        rows = wdqs('SELECT ?item ?k ?t WHERE { hint:Query hint:optimizer "None" . VALUES ?item { ' + ' '.join('wd:' + q for q in batch) + ' } '
+                    'VALUES (?p ?psv ?k) { ' + props + ' } ?item ?p ?st . ?st ?psv ?v ; wikibase:rank ?rank . '
+                    'FILTER(?rank != wikibase:DeprecatedRank) ?v wikibase:timeValue ?t ; wikibase:timePrecision ?prec ; '
+                    'wikibase:timeCalendarModel ?cal . FILTER(?prec = 11 && ?cal = wd:Q1985727) }')
+        out = {q: [] for q in batch}
+        for r in rows:
+            m = re.match(r'(\d{4})-(\d\d)-(\d\d)', r['t']['value'])
+            if m and int(m.group(1)) >= DAY_FROM:
+                v = [r['k']['value'], int(m.group(1)), int(m.group(2)), int(m.group(3))]
+                if v not in out[qof(r['item']['value'])]:
+                    out[qof(r['item']['value'])].append(v)
+        return out
+    return cached(os.path.join(cache, 'explore-days.jsonl'), qs, 250, fetch, every=40)
+
+
 GALLERY = 4
 GALLERY_FAME = 5
 # what a sight beyond OSM is, by its item's class (its icon), the rest a plain sight
@@ -1216,6 +1428,8 @@ def main():
                     help="Zensus 2022's 1 km grid CSVs (destatis.de, gitterdaten: unzipped)")
     ap.add_argument('--geology', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.cache', 'geology'),
                     help="the BGR's GÜK250 shapefiles (download.bgr.de/bgr/geologie/GUEK250/shp/GUEK250.zip, unzipped)")
+    ap.add_argument('--wikivoyage', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.cache', 'wikivoyage'),
+                    help="Wikivoyage's dumps as de.xml.bz2 and en.xml.bz2 (dumps.wikimedia.org/<lang>wikivoyage/latest/<lang>wikivoyage-latest-pages-articles.xml.bz2)")
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(a.report, exist_ok=True)
@@ -1296,6 +1510,9 @@ def main():
             continue
         beyond[q] = {'id': q, 'lat': la, 'lon': lo, 'tags': {'wikidata': q}}
     log(f'  beyond OSM: {len(geo)} items with a coordinate, {len(beyond_q)} unmapped with an article, {len(beyond)} kept')
+    # E5.1: Wikivoyage's listings, placed (their own position, else their item's) and merged across the two guides
+    tip_list = tips(wikivoyage(a.wikivoyage, a.cache), geo, facts)
+    log(f'  wikivoyage: {len(tip_list)} tips')
     # (pictures and categories of the items cached before item_facts kept them)
     need = [q for q in set(best) | town_qs | street_qs | born_qs | set(beyond) | river_qs | route_qs if facts.get(q) and 'img' not in facts[q]]
     for q, v in extras(need, a.cache).items():
@@ -1354,6 +1571,34 @@ def main():
         cells[cells_of(s['lon'], s['lat'])]['sights'].append(r)
         counts['osm-only'] += 1
         rows.append(r)
+    # a tip that is a sight already (its item, or its name within 150 m) goes on the sight's card
+    by_q = {r['q']: r for r in rows if r.get('q')}
+    norm = lambda n: re.sub(r'\W+', '', (n or '').lower())
+    near_name: dict[tuple, list[dict]] = collections.defaultdict(list)
+    for r in rows:
+        if r.get('n'):
+            near_name[(round(r['lat'] * 100), round(r['lon'] * 100))].append(r)
+    for t in tip_list:
+        r = by_q.get(t.get('q') or '')
+        if not r:
+            key, n = (round(t['lat'] * 100), round(t['lon'] * 100)), norm(t['n'])
+            r = next((s for dla in (-1, 0, 1) for dlo in (-1, 0, 1) for s in near_name[(key[0] + dla, key[1] + dlo)]
+                      if norm(s['n']) == n and dist_m(t['lon'], t['lat'], s['lon'], s['lat']) < 150), None)
+        rec = {k: v for k, v in t.items() if k not in ('lat', 'lon', 'q', 'id') or not r}
+        if r:
+            r['v'] = {k: v for k, v in rec.items() if k not in ('k', 'n')}
+            counts['tips on a sight'] += 1
+        elif cells_of(t['lon'], t['lat']) in ours:
+            cells[cells_of(t['lon'], t['lat'])].setdefault('tips', []).append(rec)
+            counts['tips ' + t['k']] += 1
+    # on this day: the sights' dates to the day, in the sight's cell
+    born_all = {p for v in born.values() for p, _ in (v or [])[:6]}
+    dated = days(sorted(born_all | set(by_q)), a.cache)
+    for q, r in by_q.items():
+        for k, y, mo, d in dated.get(q) or []:
+            if k != 'born':
+                cells[cells_of(r['lon'], r['lat'])].setdefault('days', []).append({'k': k, 'md': mo * 100 + d, 'y': y, 's': r['id']})
+                counts['days of sights'] += 1
     for c in cells.values():
         c['sights'].sort(key=lambda r: -r['f'])
 
@@ -1459,6 +1704,13 @@ def main():
         natives = [p for p in (person(q) for q, _ in (born.get(t['q']) or [])) if p][:6] or None
         # (dated 1970 or later: a modern photo in a history category, or a reprint's upload date)
         olds = [p for p in (pic(f, creds) for f in (old.get(it.get('cat') or '') or []) if not NOT_OLD.search(f.replace('_', ' '))) if p and p.get('y', 0) < 1970] or None
+        # (their birthdays: on this day)
+        for pq, links_n in (born.get(t['q']) or [])[:6]:
+            p = person(pq)
+            for k, y, mo, d in (dated.get(pq) or []) if p else []:
+                if k == 'born':
+                    cells[cells_of(t['lon'], t['lat'])].setdefault('days', []).append({'k': 'born', 'md': mo * 100 + d, 'y': y, 't': t['q'], 'f': links_n, 'p': p})
+                    counts['birthdays'] += 1
         rec = {k: v for k, v in (('n', t['name']), ('q', t['q']), ('place', t['place']), ('lat', round(t['lat'], 5)), ('lon', round(t['lon'], 5)),
                                  ('pop', it.get('pop')), ('first', it.get('first') or it.get('built')), ('d', both(it.get('d'))),
                                  ('img', pic(it.get('img'), creds)), ('born', natives),
@@ -1502,7 +1754,7 @@ def main():
                          if t['place'] == 'city' and ((facts.get(t['q']) or {}).get('pop') or 0) >= 100000), key=lambda c: -c[3])
         index = {'format': FORMAT, 'build': build, 'states': states, 'cities': cities, 'extract': os.path.basename(a.pbf), 'extractDate': osm['extractDate'],
                  'cellZoom': CELL_ZOOM, 'cells': sorted(cells), 'counts': dict(counts),
-                 'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0); GÜK250 © BGR, Hannover (GeoNutzV), verändert'}
+                 'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikivoyage (CC BY-SA); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0); GÜK250 © BGR, Hannover (GeoNutzV), verändert'}
         with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
             json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
         log(f'wrote {root}/{build}: {len(cells)} cells')
