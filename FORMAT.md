@@ -202,7 +202,8 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
 
 - `streets`: `{ name: [q, …] }`, the streets in the tile with `name:etymology:wikidata`, and `people`:
   `{ q: { l, d, born, died, w, img } }` whom (or what) they're named after (not towns: an item with a
-  population); `born` and `died` as `b` above.
+  population); `born` and `died` as `b` above. `streetAt`: `{ name: [[lat, lon], …] }` where they are:
+  their ways' middles, 100 m apart at least, up to 8 a tile.
 - `rivers`: `[{ n, q, kind, line }]`, rivers and canals (`kind: "canal"`) touching the tile, each way's
   line simplified to 20 m (as the routes' lines: 1e-5°, first point then differences); and `waters`:
   `{ q: { l, d, len, mouth, w } }`, length (km, P2043) and where it flows into (Both, P403).
