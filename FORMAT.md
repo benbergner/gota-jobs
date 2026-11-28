@@ -220,11 +220,19 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
 - `plants`: `[{ id, kind, name, meadow, trees, ha, line }]`, OSM's orchards and vineyards of 0.5 ha or
   more touching the tile: `orchard` or `vineyard`, a meadow orchard (1), `trees` as tagged, the area,
   the outline (15 m simplified).
-- `tips`: `[{ id, k, n, lat, lon, q, x, a, hours, price, url, y }]`, Wikivoyage's listings in the tile
-  (German and English guides, CC BY-SA; E5.1) with a description, not on a sight: `see`, `do`, `eat`,
-  `drink`, `buy`, `sleep` (by the section or template), the name, the description and the guide's
-  article (Both: the same place in both guides is one tip), hours and price (Both), the website, the
-  year it was last edited. A tip on a sight is the sight's `v` (the same without `id`, `k`, `n`, `lat`, `lon`, `q`).
+- `tips`: `[{ id, k, ty, sub, top, n, lat, lon, q, x, a, hours, price, ci, co, ad, img, url, le }]`,
+  Wikivoyage's listings in the tile (German and English guides, CC BY-SA; E5.1) with a few words, hours
+  or a website, not on a sight: the group (`see`, `do`, `eat`, `drink`, `buy`, `sleep`, `nature`, `view`,
+  `religion`, `health`, `go`, `other`: by its type, else its section or template), its type and
+  subtypes (keys into index.json's `wvTypes` `{ key: [de, en] }` and `wvSub` `{ key: [de, en, group] }`:
+  group 1 the price class, 2 stars, 3 and on facilities and cuisine), `top` 1 the guide recommends it,
+  the name, the description and the guide's article (Both: the same place in both guides is one tip),
+  hours and price (Both), check-in, check-out, the address, a picture (as `img`), the website, when it
+  was last edited (`le`, "2021-05"). A tip on a sight is the sight's `v` (the same without `id`, `k`,
+  `n`, `lat`, `lon`, `q`).
+- `towns` also have `ev`: `[{ l, d, y, w, img, f }]` up to 5 events there (an item that is an occurrence,
+  not a sight; by its P131, else the nearest town), the best known first; `days` an event's as
+  `{ k: "event", md, y, t, f, e }` (`e` as one of `ev`).
 - `days`: `[{ k, md, y, s, t, f, p }]`, dates to the day (Gregorian, from 1583; E5.1 on this day):
   `born` (a town's `t` person `p`, as `people`'s, with `f` their sitelinks), `built` (P571), `opened`
   (P1619), `gone` (P576), `event` (P585) of the sight `s` in the tile; `md` month × 100 + day, `y` the year.
