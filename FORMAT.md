@@ -8,20 +8,21 @@ together and bump `format`.
 
 `latest.json`: the newest complete run, `{ path: "weather/forecast/global/2026102500/", ...meta }`
 (cached 5 minutes). Each run's files lie under its own path and never change; after a new run the
-job keeps the one before for a while (the site may still read it), and the next job (some two hours
-later) deletes it: one run, two for those hours.
+job keeps the one before for 90 s (a Function may still read it: they keep latest.json a minute), then
+deletes it: R2 bills each day's peak, so two runs side by side for hours would count every day.
 
 `<run>/meta.json`:
 
 | key | |
 |---|---|
-| `format` | 1 |
+| `format` | 2 (1: `forecast.bin` the plain records, no `blocks.bin`; the site reads both) |
 | `model`, `resolution` | `"ECMWF IFS"`, `0.1` (degrees) |
 | `run` | the run's time, `"2026-10-25T00:00:00Z"` |
 | `steps` | hours after the run: 0–144 every 3 h, 150–240 every 6 h (65 steps) |
 | `fields` | the bytes of a step, in order (below) |
 | `record` | bytes per cell: steps × fields (650) |
 | `cells` | cells in `forecast.bin` |
+| `block` | cells per packed block (32) |
 | `grid` | `rows`, `cols`, `lat0`, `lon0` (the first cell's centre, north-west), `dlat` (negative), `dlon` |
 
 `<run>/cells.bin`: which grid cells are stored (land and coast, north of 60° S) and where.
@@ -35,8 +36,19 @@ All little-endian. A cell at row `r = round((lat − lat0) / dlat)`, column
 `c = round(((lon − lon0) mod 360) / dlon)` is stored if a span of row `r` contains `c`; its record is
 number `before[r] + (c − start)` plus the lengths of the row's spans before that one.
 
-`<run>/forecast.bin`: the records, `record` bytes each, in that order. Within one, the steps in order,
+`<run>/forecast.bin`: the records, in that order, `record` bytes each. Within one, the steps in order,
 each `fields` bytes. 255 is missing in every field.
+
+They are stored in blocks of `block` records (the last may be shorter), each block deflated on its own
+(raw deflate, no zlib or gzip header). Inflated, a block holds its records field-major (a record's
+first field over all steps, then the second …), and each byte is the difference, mod 256, to the step
+before (the first step: to 0), then of that to the record before in the block (the first: to 0). To
+read record `i`: block `b = floor(i / block)`, its bytes from `blocks.bin`'s `u32` at `b` to the one at
+`b + 1`; inflate, sum the differences over the block's records up to `i mod block`, then over the
+steps. Lossless; 2.6 times smaller than the plain records (STORAGE.md 2).
+
+`<run>/blocks.bin`: `u32` (little-endian) byte offsets of the blocks in `forecast.bin`, one per block
+and the file's end.
 
 | field | byte | value |
 |---|---|---|

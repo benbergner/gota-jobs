@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
 The global forecast (PLACES.md): the latest ECMWF IFS run at 0.1° from ECMWF's open data, as one
-point-major file, each land cell's 10 days in one record, so one byte-range read returns a place's
-forecast. Written to R2 under weather/forecast/global/<run>/ with latest.json pointing at it; the
-run before is deleted by the next job (the retry some two hours later). The layout is in FORMAT.md.
+point-major file, each land cell's 10 days in one record, packed losslessly in blocks of BLOCK cells
+(STORAGE.md 2), so two small byte-range reads return a place's forecast. Written to R2 under
+weather/forecast/global/<run>/ with latest.json pointing at it; the run before is deleted once no
+Function can still be reading it (WAIT). The layout is in FORMAT.md.
 
   python forecast.py --out out                 # the latest run, into out/
   python forecast.py --out out --upload        # ... and to R2 (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)
@@ -19,6 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 import eccodes
 import numpy as np
@@ -31,6 +33,11 @@ PARAMS = ['2t', '2d', 'tp', 'sf', 'tcc', '10u', '10v', '10fg', 'msl', 'mucape']
 # the record's fields per step, in this order (FORMAT.md has their encodings)
 FIELDS = ['temp', 'precip', 'snow', 'cloud', 'wind', 'windDir', 'gust', 'humidity', 'pressure', 'cape']
 MISSING = 255
+# cells per packed block (FORMAT.md, format 2): ~8 KB a read, 2.6 times smaller than the plain records
+BLOCK = 32
+# after latest.json names the new run, how long the site may still read the old one (s): the Functions
+# keep latest.json a minute
+WAIT = 90
 PREFIX = 'weather/forecast/global'
 
 
@@ -218,9 +225,9 @@ def build(run: dt.datetime, out_dir: str, steps: list[int], bbox: list[float] | 
             prev = {'tp': fields['tp'], 'sf': fields.get('sf')}
             futures[i] = None  # its bytes can go
             log('step', s)
-    record.tofile(os.path.join(out_dir, 'forecast.bin'))
+    pack(record, out_dir)
     meta = {
-        'format': 1,
+        'format': 2,
         'model': 'ECMWF IFS',
         'resolution': 0.1,
         'run': run.strftime('%Y-%m-%dT%H:%M:%SZ'),
@@ -228,12 +235,41 @@ def build(run: dt.datetime, out_dir: str, steps: list[int], bbox: list[float] | 
         'fields': FIELDS,
         'record': len(steps) * len(FIELDS),
         'cells': int(len(idx)),
+        'block': BLOCK,
         'grid': grid,
     }
     with open(os.path.join(out_dir, 'meta.json'), 'w') as fh:
         json.dump(meta, fh)
     log('written', os.path.getsize(os.path.join(out_dir, 'forecast.bin')) // 2**20, 'MB')
     return meta
+
+
+def pack(record: np.ndarray, out_dir: str):
+    """forecast.bin as blocks of BLOCK records, each deflated on its own (raw deflate), and blocks.bin
+    their offsets (FORMAT.md, format 2). Within a block a record is field-major (a field's steps in a
+    row), each byte the difference to the step before, then to the record before (both mod 256): the
+    weather of neighbouring cells and steps is alike, the differences mostly small. Lossless."""
+    n = len(record)
+    offsets = [0]
+    with open(os.path.join(out_dir, 'forecast.bin'), 'wb') as fh:
+        for b in range(0, n, BLOCK):
+            fh.write(deflate(delta(record[b : b + BLOCK])))
+            offsets.append(fh.tell())
+    np.array(offsets, '<u4').tofile(os.path.join(out_dir, 'blocks.bin'))
+
+
+def delta(block: np.ndarray) -> np.ndarray:
+    """A block's records (cells, steps, fields) as packed: field-major, differences over the steps,
+    then over the cells, mod 256."""
+    t = block.transpose(0, 2, 1).astype(np.int16)
+    t[:, :, 1:] = np.diff(t, axis=2)
+    t[1:] = np.diff(t, axis=0)
+    return (t % 256).astype(np.uint8)
+
+
+def deflate(b: np.ndarray) -> bytes:
+    c = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return c.compress(b.tobytes()) + c.flush()
 
 
 def r2():
@@ -256,19 +292,20 @@ def upload(out_dir: str, run: dt.datetime, meta: dict):
     s3, bucket = r2()
     key = f'{PREFIX}/{run:%Y%m%d%H}/'
     config = TransferConfig(multipart_threshold=64 * 2**20, multipart_chunksize=128 * 2**20, max_concurrency=8)
-    for name, ctype in [('cells.bin', 'application/octet-stream'), ('forecast.bin', 'application/octet-stream'), ('meta.json', 'application/json')]:
+    for name, ctype in [('cells.bin', 'application/octet-stream'), ('blocks.bin', 'application/octet-stream'), ('forecast.bin', 'application/octet-stream'), ('meta.json', 'application/json')]:
         s3.upload_file(os.path.join(out_dir, name), bucket, key + name, ExtraArgs={'ContentType': ctype, 'CacheControl': 'public, max-age=31536000, immutable'}, Config=config)
         log('uploaded', key + name)
     latest = {'path': key, **meta}
     s3.put_object(Bucket=bucket, Key=f'{PREFIX}/latest.json', Body=json.dumps(latest).encode(), ContentType='application/json', CacheControl='public, max-age=300')
     log('latest ->', key)
-    # the run before stays a while: the site reads latest.json once a minute, and may still read it
-    prune(keep=2)
+    # the run before stays while the site may still read it (it reads latest.json once a minute), not
+    # till the next job: R2 bills each day's peak (STORAGE.md 2)
+    time.sleep(WAIT)
+    prune(keep=1)
 
 
 def prune(keep: int):
-    """Deletes all runs but the one latest.json points at and, with keep=2, the newest other (the run
-    before, which the site may still read for a minute). The next job, finding nothing new, leaves one."""
+    """Deletes all runs but the one latest.json points at and, with keep=2, the newest other."""
     s3, bucket = r2()
     current = json.loads(s3.get_object(Bucket=bucket, Key=f'{PREFIX}/latest.json')['Body'].read())['path']
     runs = sorted(p['Prefix'] for p in s3.list_objects_v2(Bucket=bucket, Prefix=f'{PREFIX}/', Delimiter='/').get('CommonPrefixes', []))
