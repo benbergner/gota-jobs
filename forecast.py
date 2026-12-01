@@ -162,7 +162,13 @@ def encode(f: dict[str, np.ndarray], prev: dict[str, np.ndarray] | None) -> np.n
     rh = 100 * np.exp(17.625 * td / (243.04 + td) - 17.625 * t / (243.04 + t))
     # accumulated since the run's start (m): the step's share
     precip = (f['tp'] - prev['tp']) * 1000 if prev else np.zeros(n, np.float32)
-    snow = (f['sf'] - prev['sf']) * 1000 if prev else np.zeros(n, np.float32)
+    # snowfall now and before: some runs lack it at some steps (2026-11-30 12 UTC from 150 h), then missing
+    if not prev:
+        snow = np.zeros(n, np.float32)
+    elif 'sf' in f and prev.get('sf') is not None:
+        snow = (f['sf'] - prev['sf']) * 1000
+    else:
+        snow = np.full(n, np.nan, np.float32)
     u, v = f['10u'], f['10v']
     wind = np.hypot(u, v) * 3.6
     direction = (np.degrees(np.arctan2(-u, -v)) + 360) % 360  # where it comes from
@@ -203,11 +209,13 @@ def build(run: dt.datetime, out_dir: str, steps: list[int], bbox: list[float] | 
         for i, (s, fut) in enumerate(zip(steps, futures)):
             msgs = fut.result()
             fields = {p: decode(m)[0][idx] for p, m in msgs.items()}
-            missing = {'2t', '2d', 'tp', 'sf', 'tcc', '10u', '10v', 'msl'} - fields.keys()
+            missing = {'2t', '2d', 'tp', 'tcc', '10u', '10v', 'msl'} - fields.keys()
             if missing:
                 raise RuntimeError(f'step {s}: no {sorted(missing)}')
+            if 'sf' not in fields:
+                log('step', s, 'has no snowfall: missing')
             record[:, i, :] = encode(fields, prev)
-            prev = {'tp': fields['tp'], 'sf': fields['sf']}
+            prev = {'tp': fields['tp'], 'sf': fields.get('sf')}
             futures[i] = None  # its bytes can go
             log('step', s)
     record.tofile(os.path.join(out_dir, 'forecast.bin'))
