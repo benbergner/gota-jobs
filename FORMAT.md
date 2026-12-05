@@ -290,4 +290,14 @@ kind's in columns, sorted north: `ys` the steps north from the one before (the f
 none); `ids` the OSM objects of the named ones only, in order: node id × 4, way × 4 + 1, relation × 4 + 2 (an area
 at its largest outer ring's middle). (Format 1 had `[y, x, name, id, …]` at 0–65535 and every id: 206 MB.)
 
+`names.pack` (POIS.md P6): every named place for the main search across Germany, but stops' positions, town signs
+and hydrants, one of a name and kind within ~100 m. Filed under each word of the name (`search.ts words()`) but
+generic ones and those in more than 1,000 names, unless the name has nothing rarer ("Freiwillige Feuerwehr Glindow"
+under `glindow` only), by its first three letters, one more where a shard holds more than 4,000 (as
+`search/streets.pack`). The shards one after another, each gzipped on its own, read by byte range: `{ t: [towns],
+n: [names: 0 the one before again], k: [rows], y: [...], x: [...], w: [towns' indexes] }`, sorted by name, `y` and
+`x` in 1e-4° from `lat0`, `lon0`; the town as the search's streets have it (the nearest town or village, nearer
+for villages, and the district if that is nearer: "Glindow, Werder (Havel)"). `names.json.gz`: `{ dir: { <prefix>:
+[offset, length] }, split: [prefixes filed one letter further] }`. 2.53 M names, 86 MB (build 202611262121-2).
+
 `pois/index.json`: `{ build, format }`, the build in use, uploaded after its files.
