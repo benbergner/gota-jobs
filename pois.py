@@ -6,6 +6,7 @@ position (a point's, an area's outer ring's middle), name and id, for the map an
 Germany. Trees (near-only rows) left out: the tree layer has them. Writes, under <out>/pois/<build>/
 (FORMAT.md, "Places"):
 
+  ../index.json          the build in use: {build, format}
   meta.json              format, build, the rows' ids in order, the grid, the counts
   index.json.gz          each kind's clusters in the ~40 km cells (count, mean position): Germany zoomed out
   c/<I>_<J>.json.gz      a ~40 km cell's clusters in its ~2.5 km cells, every kind: a region
@@ -32,7 +33,9 @@ GEOM = {'point': 1, 'vertex': 2, 'line': 4, 'area': 8, 'relation': 16}
 # the grid (degrees): three levels, each a cell of the one above split 4 × 4; its origin south-west of Germany
 LAT0, LON0 = 47.0, 5.4
 LEVELS = [(0.4, 0.6), (0.1, 0.15), (0.025, 0.0375)]
-FORMAT = 1
+FORMAT = 2
+# the places' positions within a level-1 cell: 0–QMAX each way
+QMAX = 4095
 
 
 def load_table():
@@ -198,7 +201,9 @@ def main():
         sizes['c gz'] += gz
         big.append((gz, f'c/{i}_{j}'))
 
-    # each ~10 km cell's places: positions within it (0–65535 each way: ~0.2 m), name (index into names, -1 none), id
+    # each ~10 km cell's places, by kind, in columns: their positions within it (0–4095 each way from its south and
+    # west edge: ~2.7 m), sorted north, `y` as steps; the name (index into names, −1 none); the OSM ids of the named
+    # ones only (an unnamed bench's card needs none; ids were a third of the bytes)
     by1 = collections.defaultdict(list)
     for p in places:
         by1[cell(p[1], p[2], 1)].append(p)
@@ -206,15 +211,28 @@ def main():
     for (i, j), ps in by1.items():
         la0, lo0 = LAT0 + i * dlat, LON0 + j * dlon
         names, name_ix = [], {}
-        k = collections.defaultdict(list)
-        for row, lat, lon, name, oid in sorted(ps, key=lambda p: (p[0], p[1], p[2])):
-            ni = -1
-            if name:
-                ni = name_ix.get(name)
-                if ni is None:
-                    ni = name_ix[name] = len(names)
-                    names.append(name)
-            k[row] += [round((lat - la0) / dlat * 65535), round((lon - lo0) / dlon * 65535), ni, oid]
+        rows_of = collections.defaultdict(list)
+        for row, lat, lon, name, oid in ps:
+            y = min(QMAX, max(0, round((lat - la0) / dlat * QMAX)))
+            x = min(QMAX, max(0, round((lon - lo0) / dlon * QMAX)))
+            rows_of[row].append((y, x, name, oid))
+        k = {}
+        for row, pts in sorted(rows_of.items()):
+            pts.sort(key=lambda q: (q[0], q[1], q[2] or ''))
+            ys, xs, ns, ids, last = [], [], [], [], 0
+            for y, x, name, oid in pts:
+                ys.append(y - last)
+                last = y
+                xs.append(x)
+                ni = -1
+                if name:
+                    ni = name_ix.get(name)
+                    if ni is None:
+                        ni = name_ix[name] = len(names)
+                        names.append(name)
+                    ids.append(oid)
+                ns.append(ni)
+            k[row] = [ys, xs, ns, ids]
         raw, gz = write_gz(os.path.join(out, 'p', f'{i}_{j}.json.gz'), {'names': names, 'k': k})
         sizes['p files'] += 1
         sizes['p raw'] += raw
@@ -224,11 +242,14 @@ def main():
     counts = collections.Counter(p[0] for p in places)
     meta = {
         'format': FORMAT, 'build': build, 'rows': [x['id'] for x in rows],
-        'grid': {'lat0': LAT0, 'lon0': LON0, 'levels': LEVELS},
+        'grid': {'lat0': LAT0, 'lon0': LON0, 'levels': LEVELS, 'q': QMAX},
         'places': len(places), 'counts': {str(k): v for k, v in sorted(counts.items())},
     }
     with open(os.path.join(out, 'meta.json'), 'w') as f:
         json.dump(meta, f, separators=(',', ':'))
+    # the build in use (uploaded last: the clients find the new one once all its files are there)
+    with open(os.path.join(args.out, 'pois', 'index.json'), 'w') as f:
+        json.dump({'build': build, 'format': FORMAT}, f)
     print(json.dumps(dict(sizes)), flush=True)
     print('largest:', ', '.join(f'{n} {s / 1e6:.1f} MB' for s, n in sorted(big, reverse=True)[:8]))
     print('out:', out)

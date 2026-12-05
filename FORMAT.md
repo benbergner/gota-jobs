@@ -275,8 +275,8 @@ The grid: degrees from `lat0`, `lon0` (47.0, 5.4); level 0 cells 0.4° × 0.6° 
 (~11 km), level 2 0.025° × 0.0375° (~2.8 km), each split 4 × 4 into the next. A cell's `i` (north) and `j` (east):
 `floor((lat − lat0) / dlat)`, `floor((lon − lon0) / dlon)`.
 
-`meta.json`: `format` (1), `build`, `rows` (the kinds' preset ids in the order the files number them: a client maps
-them to its own rows by id), `grid` (`lat0`, `lon0`, `levels`: `[dlat, dlon]` each), `places`, `counts` (per row).
+`meta.json`: `format` (2), `build`, `rows` (the kinds' preset ids in the order the files number them: a client maps
+them to its own rows by id), `grid` (`lat0`, `lon0`, `levels`: `[dlat, dlon]` each, `q`), `places`, `counts` (per row).
 
 `index.json.gz`: `{ k: { <row>: [i, j, n, lat, lon, …] } }`, the row's places in each level-0 cell: how many and
 their mean position (4 decimals).
@@ -284,7 +284,10 @@ their mean position (4 decimals).
 `c/<I>_<J>.json.gz`: a level-0 cell's `{ k: { <row>: [i, j, n, lat, lon, …] } }`, its level-2 cells (`i`, `j`
 0–15 within it).
 
-`p/<i>_<j>.json.gz`: a level-1 cell's places, `{ names: [...], k: { <row>: [y, x, name, id, …] } }`: `y`, `x` the
-position within the cell (0–65535 from its south and west edge to its north and east), `name` an index into
-`names` (−1: none), `id` the OSM object: node id × 4, way × 4 + 1, relation × 4 + 2 (an area at its largest outer
-ring's middle).
+`p/<i>_<j>.json.gz` (format 2): a level-1 cell's places, `{ names: [...], k: { <row>: [ys, xs, names, ids] } }`, each
+kind's in columns, sorted north: `ys` the steps north from the one before (the first from the cell's south edge),
+`xs` from its west edge, both in `grid.q`ths of the cell (4095: ~2.7 m); `names` an index into `names` each (−1:
+none); `ids` the OSM objects of the named ones only, in order: node id × 4, way × 4 + 1, relation × 4 + 2 (an area
+at its largest outer ring's middle). (Format 1 had `[y, x, name, id, …]` at 0–65535 and every id: 206 MB.)
+
+`pois/index.json`: `{ build, format }`, the build in use, uploaded after its files.
