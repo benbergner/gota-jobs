@@ -263,3 +263,28 @@ old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Ab
 - `towns`: `[{ n, q, place, lat, lon, pop, first, d, img, born }]`, places with an item: population (P1082, the
   latest), first mentioned (P1249, else P571), a picture (P18), and up to 6 people born there (P19, three
   or more sitelinks, the best known first; each as `people`'s).
+
+## The places' kinds: `pois/<build>/`
+
+Written by `pois.py` (POIS.md P4): every object in Germany of a kind the map's places tab lists (iD's presets as
+`src/poiPresets.json` matches them; trees left out), for the map and the tab across Germany. `<build>` is the
+extract's timestamp (`202611262121`). Each file is gzipped JSON (`gzJson.ts` reads it either way) and never
+changes; a new build is a new folder.
+
+The grid: degrees from `lat0`, `lon0` (47.0, 5.4); level 0 cells 0.4° × 0.6° (~44 × 41 km), level 1 0.1° × 0.15°
+(~11 km), level 2 0.025° × 0.0375° (~2.8 km), each split 4 × 4 into the next. A cell's `i` (north) and `j` (east):
+`floor((lat − lat0) / dlat)`, `floor((lon − lon0) / dlon)`.
+
+`meta.json`: `format` (1), `build`, `rows` (the kinds' preset ids in the order the files number them: a client maps
+them to its own rows by id), `grid` (`lat0`, `lon0`, `levels`: `[dlat, dlon]` each), `places`, `counts` (per row).
+
+`index.json.gz`: `{ k: { <row>: [i, j, n, lat, lon, …] } }`, the row's places in each level-0 cell: how many and
+their mean position (4 decimals).
+
+`c/<I>_<J>.json.gz`: a level-0 cell's `{ k: { <row>: [i, j, n, lat, lon, …] } }`, its level-2 cells (`i`, `j`
+0–15 within it).
+
+`p/<i>_<j>.json.gz`: a level-1 cell's places, `{ names: [...], k: { <row>: [y, x, name, id, …] } }`: `y`, `x` the
+position within the cell (0–65535 from its south and west edge to its north and east), `name` an index into
+`names` (−1: none), `id` the OSM object: node id × 4, way × 4 + 1, relation × 4 + 2 (an area at its largest outer
+ring's middle).
