@@ -21,6 +21,8 @@ amenity/parking/underground	amenity/parking	place	11034	13	5	temaki-car_structur
 amenity/parking/multi-storey	amenity/parking	place	7347	37	22	temaki-car_structure	Parkhaus	Multilevel Parking Garage
 entrance/main	entrance/main	place	328136	1	0	maki-entrance-alt1	Haupteingang	Main Entrance
 public_transport/platform/bus_point	public_transport/platform/bus_point	place	302364	99	0	temaki-bus	Bushaltestelle (Wartebereich)	Bus Stop
+public_transport/platform	public_transport/platform/bus_point	place	13853	91	0	temaki-board_transit	Haltestelle (Wartebereich)	Transit Platform
+public_transport/platform_point	public_transport/platform/bus_point	place	3869	89	0	temaki-sign_and_bench	Haltestelle (Wartebereich)	Transit Stop / Platform
 amenity/waste_basket	amenity/waste_basket	place	289794	0	0	maki-waste-basket	Mülleimer	Trash Can
 public_transport/stop_position_bus	public_transport/stop_position_bus	place	276334	98	0	temaki-bus	Bus-Halteplatz	Bus Stopping Location
 barrier/bollard	barrier/bollard	place	256983	0	0	temaki-bollard	Poller	Bollard
@@ -36,9 +38,7 @@ railway/signal	railway/signal	place	207019	0	0	temaki-railway_signals	Eisenbahns
 amenity/hunting_stand	amenity/hunting_stand	place	181518	0	0	temaki-hunting_blind	Jägerstand	Hunting Stand
 highway/give_way	highway/give_way	place	173752	0	0	temaki-yield	Vorfahrt gewähren	Yield Sign
 highway/traffic_signals	highway/traffic_signals	place	143640	0	0	temaki-traffic_signals	Ampel	Traffic Signals
-building	building	place	142277	13	0	maki-home	Gebäude	Building
 barrier/kerb/lowered	barrier/kerb	place	96266	0	0	temaki-kerb-lowered	Abgesenkter Bordstein	Lowered Curb
-barrier/kerb	barrier/kerb	place	16588	0	0	temaki-kerb-unspecified	Bordstein	Curb
 barrier/kerb/flush	barrier/kerb	place	16142	0	0	temaki-kerb-flush	Stufenfrei abgesenkter Bordstein	Flush Curb
 barrier/kerb/raised	barrier/kerb	place	10806	0	0	temaki-kerb-raised	Erhöhter Bordstein	Raised Curb
 barrier/kerb/rolled	barrier/kerb	place	567	0	0	temaki-kerb-rolled	Abgerundeter Bordstein	Rolled Curb
@@ -133,6 +133,8 @@ man_made/surveillance/camera	man_made/surveillance	place	40733	2	0	temaki-securi
 man_made/surveillance	man_made/surveillance	place	7609	9	3	temaki-security_camera	Überwachung	Surveillance
 historic/boundary_stone	historic/boundary_stone	place	47763	20	0	temaki-milestone	Grenzstein	Boundary Stone
 leisure/park	leisure/park	place	47367	30	3	temaki-tree_and_bench	Park	Park
+amenity/kindergarten	education/kindergarten	place	42326	89	13	fas-children	Kindergartengelände	Preschool / Kindergarten Grounds
+education/kindergarten	education/kindergarten	place	4096	85	18	fas-children	Kindergartengelände	Preschool / Kindergarten Grounds
 man_made/bridge	man_made/bridge	place	46077	9	0	maki-bridge	Brückenfläche	Bridge Area
 highway/emergency_access_point	highway/emergency_access_point	place	45960	10	0	fas-compress-arrows-alt	Rettungspunkt	Emergency Access Point
 tourism/information/route_marker	tourism/information/route_marker	place	45914	5	0	maki-information	Wegmarkierung	Trail Marker
@@ -170,7 +172,6 @@ man_made/mast/communication/mobile_phone	man_made/mast	place	8878	3	0	temaki-mas
 man_made/mast	man_made/mast	place	6451	3	0	temaki-mast	Mast	Mast
 man_made/mast/communication/radio	man_made/mast	place	210	33	0	temaki-mast_communication	Radiofunkturm	Radio Broadcast Mast
 man_made/mast/communication/television	man_made/mast	place	30	10	0	temaki-mast_communication	Fernsehfunkturm	Television Broadcast Mast
-natural/scrub	natural/scrub	place	40167	1	0	temaki-shrub	Buschland	Scrub
 shop/hairdresser	shop/hairdresser	place	39644	95	55	temaki-beauty_salon	Friseur	Hairdresser
 man_made/pier	man_made/pier	place	39457	5	0	temaki-pier_fixed	Steg	Pier
 amenity/parking_entrance	amenity/parking_entrance	place	39110	5	2	maki-entrance-alt1	Parkhauseinfahrt/-ausfahrt	Parking Garage Entrance / Exit
@@ -205,7 +206,6 @@ amenity/doctors/allergology	amenity/doctors	place	8	100	63	maki-doctor	Allergolo
 amenity/doctors/haematology	amenity/doctors	place	6	100	83	maki-blood-bank	Hämatologe	Hematologist
 power/substation	power/substation	place	38510	15	0	temaki-power	Umspannwerk	Substation
 leisure/pitch/tennis	leisure/pitch/tennis	place	37324	6	0	maki-tennis	Tennisplatz	Tennis Court
-highway/secondary	highway/secondary	place	35642	73	0	iD-highway-secondary	Landesstraße	Secondary Road
 advertising	advertising	place	35298	1	0	temaki-billboard	Werbung	Advertising Device
 amenity/shelter	amenity/shelter	place	34331	23	0	maki-shelter	Wetterschutz	Shelter
 leisure/sports_centre	leisure/sports_centre	place	34173	70	4	maki-pitch	Sportzentrum / -komplex	Sports Center / Complex
@@ -223,14 +223,12 @@ power/generator/source/wind	power/generator/source/wind	place	30993	8	0	temaki-w
 man_made/silo	man_made/silo	place	30596	1	0	temaki-silo	Silo	Silo
 man_made/silo/crop	man_made/silo	place	214	2	0	temaki-silo	Erntesilo	Crop Silo
 tourism/picnic_site	tourism/picnic_site	place	30482	11	0	maki-picnic-site	Picknickplatz	Picnic Site
-natural/bare_rock	natural/bare_rock	place	29939	3	0	temaki-boulder3	Felsgestein	Bare Rock
 amenity/fire_station	amenity/fire_station	place	29101	87	0	maki-fire-station	Feuerwache	Fire Station
 amenity/vending_machine/cigarettes	amenity/vending_machine/cigarettes	place	28786	1	1	temaki-vending_cigarettes	Zigarettenautomat	Cigarette Vending Machine
 tourism/viewpoint	tourism/viewpoint	place	28256	29	0	temaki-viewpoint	Aussichtspunkt	Viewpoint
 man_made/flagpole	man_made/flagpole	place	28226	0	0	maki-embassy	Fahnenmast	Flagpole
 highway/stop	highway/stop	place	27619	0	0	temaki-stop	Stoppschild	Stop Sign
 amenity/vending_machine/excrement_bags	amenity/vending_machine/excrement_bags	place	27564	3	0	temaki-vending_pet_waste	Kottütenspender	Excrement Bag Dispenser
-highway/primary	highway/primary	place	27371	61	0	iD-highway-primary	Hauptverbindungsstraße	Primary Road
 craft	craft	place	27032	94	18	temaki-tools	Handwerker	Craft
 leisure/pitch	leisure/pitch	place	26361	17	1	maki-pitch	Sportplatz	Sport Pitch
 railway/crossing	railway/crossing	place	26300	0	0	temaki-crossing_rail_striped	Eisenbahn-Fußweg-Kreuzung	Railway-Path Crossing
@@ -244,10 +242,7 @@ amenity/toilets/portable	amenity/toilets	place	294	6	16	temaki-latrine	Mobile To
 leisure/pitch/equestrian	leisure/pitch/equestrian	place	24330	4	0	maki-horse-riding	Reitplatz	Horseback Riding / Rodeo Arena
 tourism/artwork/sculpture	tourism/artwork/sculpture	place	23632	64	0	temaki-sculpture	Skulptur	Sculpture
 natural/spring	natural/spring	place	22393	29	0	maki-water	Quelle	Spring
-natural/heath	natural/heath	place	22193	2	0	temaki-shrub_low	Heidelandschaft	Heath
 emergency/defibrillator	emergency/defibrillator	place	21821	7	32	maki-defibrillator	Defibrillator	Defibrillator
-man_made/pipeline	man_made/pipeline	place	11870	5	0	iD-pipeline-line	Pipeline	Pipeline
-man_made/pipeline/underground	man_made/pipeline	place	9901	16	0	iD-pipeline-line	Unterirdische Pipeline	Underground Pipeline
 tourism/hotel	tourism/hotel	place	21072	98	4	fas-concierge-bell	Hotel	Hotel
 leisure/pitch/table_tennis	leisure/pitch/table_tennis	place	20153	1	0	fas-table-tennis	Tischtennisplatte	Ping Pong Table
 amenity/bank	amenity/bank	place	19978	98	55	maki-bank	Bank-Filiale	Bank
@@ -258,7 +253,6 @@ shop/car	shop/car	place	18100	94	31	temaki-car_dealer	Autohändler	Car Dealershi
 barrier	barrier	place	17805	1	0	maki-roadblock	Barriere	Barrier
 railway/tram_crossing	railway/tram_crossing	place	17804	0	0	temaki-crossing_tram_striped	Straßenbahn-Fußweg-Kreuzung	Tram-Path Crossing
 natural/water/wastewater	natural/water/wastewater	place	17518	3	0	temaki-waste	Abwasserbecken	Wastewater Basin
-highway/tertiary	highway/tertiary	place	17477	82	0	iD-highway-tertiary	Verbindungsstraße	Tertiary Road
 amenity/fuel	amenity/fuel	place	17323	91	59	maki-fuel	Tankstelle	Gas Station
 piste/nordic	piste/nordic	place	17236	20	0	fas-skiing-nordic	Langlaufloipe	Cross-Country Ski Trail
 amenity/pharmacy	amenity/pharmacy	place	17072	99	82	maki-pharmacy	Apotheke	Pharmacy Counter
@@ -274,8 +268,6 @@ amenity/pub	amenity/pub	place	15762	98	39	maki-beer	Kneipe	Pub
 amenity/pub/microbrewery	amenity/pub	place	134	99	73	maki-beer	Pub mit Hausbrauerei	Brewpub
 amenity/pub/irish	amenity/pub	place	128	98	76	maki-beer	Irish Pub	Irish Pub
 amenity/pub/lgbtq	amenity/pub	place	39	97	74	maki-beer	LGBTQ+ Kneipe	LGBTQ+ Pub
-highway/track	highway/track	place	16014	18	0	fas-truck-monster	Feld-/Waldweg	Track / Land-Access Road
-natural/water/river	natural/water/river	place	15798	2	0	iD-waterway-river	Flussfläche	River Area
 man_made/water_well	man_made/water_well	place	15788	13	0	temaki-well_pump_manual	Brunnen zur Wasserförderung	Water Well
 railway/tram_level_crossing	railway/tram_level_crossing	place	14994	0	0	temaki-crossing_tram_solid	Straßenbahn-Straßen-Kreuzung	Tram-Road Crossing
 club	club	place	14856	93	6	fas-handshake	Verein	Club
@@ -287,7 +279,6 @@ shop/beauty/tanning	shop/beauty	place	857	94	57	temaki-tanning	Sonnenstudio	Tann
 public_transport/stop_position_train	public_transport/stop_position_train	place	14154	96	0	temaki-train	Eisenbahn-Halteplatz	Train Stopping Location
 amenity/parcel_locker	amenity/parcel_locker	place	14150	22	45	temaki-vending_lockers	Paketautomat	Parcel Locker
 power/portal	power/portal	place	14038	0	0	temaki-power	Abspannportal	Anchor Portal
-natural/wood	natural/wood	place	13880	4	0	maki-park-alt1	Wald ohne forstwirtschaftliche Nutzung	Natural Wood
 leisure/outdoor_seating	leisure/outdoor_seating	place	13494	11	2	maki-picnic-site	Außengastronomie	Outdoor Seating Area
 amenity/waste_disposal	amenity/waste_disposal	place	13465	1	0	fas-dumpster	Müllcontainer	Garbage Dumpster
 power/transformer	power/transformer	place	13446	4	0	temaki-power_transformer	Transformator	Transformer
@@ -295,13 +286,11 @@ man_made/groyne	man_made/groyne	place	13308	1	0	roentgen-breakwater	Buhne	Groin
 shop/kiosk	shop/kiosk	place	13199	78	43	fas-store	Kiosk	Kiosk
 tourism/chalet	tourism/chalet	place	13110	55	0	temaki-cabin	Ferienhaus	Holiday Cottage
 office/insurance	office/insurance	place	13027	97	45	temaki-briefcase_shield	Versicherungsbüro	Insurance Office
-highway/path	highway/path	place	12999	27	0	iD-other-line	Pfad	Path
-natural/grassland	natural/grassland	place	12946	8	0	temaki-grass	Grasland	Grassland
 marker	marker	place	12598	7	0	temaki-silo	Marker	Marker
 historic/archaeological_site	historic/archaeological_site	place	12501	46	1	temaki-ruins	Archäologische Stätte	Archaeological Site
 tourism/guest_house	tourism/guest_house	place	12397	95	2	maki-lodging	Pension	Guest House
 amenity/atm	amenity/atm	place	12199	23	34	temaki-atm2	Geldautomat	ATM
-natural/sand	natural/sand	place	11794	2	0		Sand	Sand
+barrier/entrance	barrier/entrance	place	12167	1	0	maki-entrance-alt1	Durchgang	Entrance
 man_made/utility_pole	man_made/utility_pole	place	11757	0	0	temaki-utility_pole	Mast (Versorgung allgemein)	Utility Pole
 natural/water/reservoir	natural/water/reservoir	place	11711	12	0	maki-water	Speicherbecken	Reservoir
 amenity/community_centre	amenity/community_centre	place	11410	94	13	maki-town-hall	Gemeindezentrum	Community Center
@@ -314,15 +303,14 @@ amenity/vending_machine/public_transport_tickets	amenity/vending_machine/public_
 military/bunker	military/bunker	place	10933	17	0	temaki-bunker	Militärischer Bunker	Military Bunker
 healthcare/physiotherapist	healthcare/physiotherapist	place	10674	97	40	temaki-physiotherapist	Physiotherapeut	Physical Therapist
 man_made/wastewater_plant	man_made/wastewater_plant	place	10505	40	0	temaki-waste	Kläranlage	Wastewater Plant
+public_transport/stop_position_tram	public_transport/stop_position_tram	place	10458	100	0	temaki-tram	Straßenbahn-Halteplatz	Tram Stopping Location
+railway/tram_stop	public_transport/stop_position_tram	place	40	100	0	temaki-tram	Straßenbahn-Halteplatz	Tram Stopping Position
 amenity/clock	amenity/clock	place	10493	5	0	temaki-clock	Uhr	Clock
 shop/convenience	shop/convenience	place	10481	92	55	fas-shopping-basket	Minimarkt	Convenience Store
-public_transport/stop_position_tram	public_transport/stop_position_tram	place	10458	100	0	temaki-tram	Straßenbahn-Halteplatz	Tram Stopping Location
 shop/butcher	shop/butcher	place	10422	96	54	temaki-cleaver	Metzgerei	Butcher
 amenity/car_wash	amenity/car_wash	place	10345	60	24	temaki-car_wash	Autowäsche	Car Wash
 amenity/post_office	amenity/post_office	place	10277	74	55	maki-post	Postfiliale	Post Office
-landuse/farmland	landuse/farmland	place	10095	0	0	fas-tractor	Ackerfläche	Farmland
 man_made/reservoir_covered	man_made/reservoir_covered	place	9998	28	0	fas-house-flood-water	Wasserhochbehälter	Covered Reservoir
-highway/motorway_junction	highway/motorway_junction	place	9993	87	0	temaki-junction	Autobahnausfahrt	Motorway Exit
 traffic_calming/island	traffic_calming/island	place	9946	0	0	temaki-diamond	Verkehrsberuhigungsinsel	Traffic Calming Island
 natural/stone	natural/stone	place	9725	13	0	temaki-boulder1	Gesteinsblock	Unattached Stone / Boulder
 leisure/nature_reserve	leisure/nature_reserve	place	9681	96	0	maki-park	Naturschutzgebiet	Nature Reserve
@@ -333,7 +321,6 @@ office/government/tax	office/government	place	724	98	44	temaki-town_hall	Finanza
 office/government/register_office	office/government	place	402	89	42	temaki-town_hall	Standesamt	Register Office
 office/government/prosecutor	office/government	place	83	98	36	maki-suitcase	Staatsanwaltschaft	Public Prosecutor's Office
 traffic_calming/choker	traffic_calming/choker	place	9418	0	0	temaki-diamond	Fahrbahnverengung	Traffic Choker
-highway/residential	highway/residential	place	9183	98	0	iD-highway-residential	Ortsstraße	Residential Road
 man_made/chimney	man_made/chimney	place	8987	1	0	temaki-chimney	Schornstein	Chimney
 leisure/pitch/basketball	leisure/pitch/basketball	place	8879	4	1	maki-basketball	Basketballplatz	Basketball Court
 amenity/bar	amenity/bar	place	8691	98	48	maki-bar	Bar	Bar
@@ -350,7 +337,6 @@ shop/vacant	shop/vacant	place	8566	5	3	fas-store-alt-slash	Leerstehendes Geschä
 tourism/artwork	tourism/artwork	place	8545	52	1	maki-art-gallery	Kunst	Artwork
 amenity/toilets/disposal/flush	amenity/toilets/disposal/flush	place	8524	7	26	fas-toilet	Wassertoilette	Flush Toilets
 tourism/camp_pitch	tourism/camp_pitch	place	8400	11	0	maki-campsite	Zeltplatz/Wohnwagenplatz	Camp Pitch
-boundary/administrative	boundary/administrative	place	8348	3	0		Administrative Grenze	Administrative Boundary
 tourism/museum	tourism/museum	place	8340	97	54	temaki-museum	Museum	Museum
 amenity/shelter/picnic_shelter	amenity/shelter/picnic_shelter	place	8285	17	0	temaki-picnic_shelter	Überdachte Picknickmöglichkeit	Picnic Shelter
 highway/traffic_mirror	highway/traffic_mirror	place	8245	0	0	maki-circle-stroked	Verkehrsspiegel	Traffic Mirror
@@ -377,6 +363,8 @@ leisure/fitness_centre	leisure/fitness_centre	place	6873	97	53	fas-dumbbell	Fitn
 leisure/fitness_centre/yoga	leisure/fitness_centre	place	886	98	17	maki-pitch	Yoga-Studio	Yoga Studio
 amenity/drinking_water	amenity/drinking_water	place	7628	13	4	maki-drinking-water	Trinkwasser	Drinking Water
 emergency/siren	emergency/siren	place	7612	0	0	fas-volume-up	Sirene	Siren
+amenity/school	education/school	place	3914	89	1	maki-school	Schulgelände	School Grounds
+education/school	education/school	place	3568	89	2	maki-school	Schulgelände	School Grounds
 shop/bicycle	shop/bicycle	place	7375	98	71	maki-bicycle	Fahrradladen	Bicycle Shop
 amenity/grave_yard	amenity/grave_yard	place	7254	28	0	maki-cemetery	Gräberfeld	Graveyard
 attraction/animal	attraction/animal	place	7104	80	1	maki-zoo	Tiergehege	Animal Enclosure
@@ -384,6 +372,7 @@ highway/elevator	highway/elevator	place	7075	4	4	temaki-elevator	Aufzug	Elevator
 office/lawyer	office/lawyer	place	7072	97	26	fas-balance-scale	Anwaltskanzlei	Law Office
 man_made/monitoring_station	man_made/monitoring_station	place	7057	33	0	temaki-antenna	Messstation	Monitoring Station
 shop/shoes	shop/shoes	place	7054	99	67	maki-shoe	Schuhgeschäft	Shoe Store
+leisure/pitch/athletics	leisure/pitch/athletics	place	3546	6	0	maki-pitch	Leichtathletikanlage	Track & Field Pitch
 leisure/pitch/athletics/long_jump	leisure/pitch/athletics	place	1991	1	0	maki-pitch	Weitsprunganlage	Long Jump Pit
 leisure/pitch/athletics/shot_put	leisure/pitch/athletics	place	1031	1	0	maki-pitch	Kugelstoßring / -grube	Shot Put Ring / Pit
 leisure/pitch/athletics/high_jump	leisure/pitch/athletics	place	233	0	0	maki-pitch	Hochsprunganlage	High Jump Area
@@ -395,7 +384,6 @@ leisure/pitch/athletics/triple_jump	leisure/pitch/athletics	place	2	0	0	maki-pit
 shop/jewelry	shop/jewelry	place	7031	99	63	maki-jewelry-store	Juwelier	Jewelry Store
 man_made/water_works	man_made/water_works	place	7023	32	0	temaki-powered_pump	Wasserwerk	Water Works
 historic/ruins	historic/ruins	place	6928	49	2	temaki-ruins	Ruine	Ruins
-landuse/forest	landuse/forest	place	6887	3	0	maki-park-alt1	Bewirtschafteter Wald	Managed Forest
 man_made/tower	man_made/tower	place	6840	24	1	temaki-tower	Turm	Tower
 amenity/trolley_bay	amenity/trolley_bay	place	6829	0	0	fas-shopping-cart	Abstellplatz für Einkaufswagen	Cart Corral
 shop/farm	shop/farm	place	6762	88	58	fas-apple-alt	Hofladen	Produce Stand
@@ -404,14 +392,15 @@ public_transport/platform/tram	public_transport/platform/tram	place	6580	90	0	te
 power/switch	power/switch	place	6570	0	0	temaki-power_switch	Hochspannungsschalter	Power Switch
 amenity/lounger	amenity/lounger	place	6473	1	0	temaki-lounger	Liege	Lounger
 telecom/exchange	telecom/exchange	place	6419	10	0	temaki-cable	Telefonschaltzentrale	Telecom Exchange
+leisure/track/athletics	leisure/track/athletics	place	2934	4	0	fas-running	Leichtathletik-Laufbahn	Track & Field Runway
 leisure/track/athletics/long_jump	leisure/track/athletics	place	1757	1	0	fas-running	Weitsprung-Laufbahn	Long Jump Runway
+leisure/track/athletics/running	leisure/track/athletics	place	594	2	0	fas-running	Laufbahn	Running Track
 leisure/track/athletics/sprint	leisure/track/athletics	place	588	2	0	fas-running	Sprint-Laufbahn	Sprint Runway
 leisure/track/athletics/javelin_throw	leisure/track/athletics	place	224	0	0	roentgen-person_throwing_spear	Speerwurfbahn	Javelin Runway
 leisure/track/athletics/pole_vault	leisure/track/athletics	place	75	0	0	fas-running	Stabhochsprung-Laufbahn	Pole Vault Runway
 leisure/track/athletics/steeplechase	leisure/track/athletics	place	73	0	0	fas-running	Hindernis-Laufbahn	Steeplechase Runway
 leisure/track/athletics/triple_jump	leisure/track/athletics	place	31	0	0	fas-running	Dreisprung-Laufbahn	Triple Jump Runway
 traffic_sign	traffic_sign	place	6178	9	0	fas-directions	Verkehrszeichen	Traffic Sign
-highway/footway	highway/footway	place	6176	15	0	temaki-pedestrian	Fußweg	Foot Path
 amenity/public_bookcase	amenity/public_bookcase	place	6141	26	23	pinhead-open_book_under_roof	Öffentlicher Bücherschrank	Public Bookcase
 natural/beach	natural/beach	place	6080	17	1	temaki-beach	Strand	Beach
 shop/furniture	shop/furniture	place	6068	98	60	fas-couch	Möbelhaus	Furniture Store
@@ -426,6 +415,7 @@ traffic_calming/table	traffic_calming/table	place	5609	0	0	temaki-speed_table	Bo
 office	office	place	5580	94	14	maki-suitcase	Büro	Office
 marker/utility	marker/utility	place	5530	9	0	temaki-silo	unterirdisches Medium	Utility Marker
 office/estate_agent	office/estate_agent	place	5517	98	32	temaki-real_estate_agency	Immobilienmakler	Real Estate Office
+amenity/recycling	amenity/recycling	place	5471	5	1	maki-recycling	Recycling	Recycling
 shop	shop	place	5422	94	46	maki-shop	Laden	Shop
 amenity/veterinary	amenity/veterinary	place	5389	92	50	temaki-veterinary_care	Tierarztpraxis	Veterinary
 amenity/bbq	amenity/bbq	place	5284	15	0	maki-bbq	Grill	Barbecue / Grill
@@ -435,9 +425,7 @@ noexit/yes	noexit/yes	place	5229	2	0	maki-barrier	Sackgasse	No Exit
 man_made/survey_point	man_made/survey_point	place	5213	27	0	temaki-benchmark_disk	Vermessungspunkt	Survey Point
 shop/doityourself	shop/doityourself	place	5175	98	59	temaki-tools	Heimwerkerladen	DIY Store
 amenity/recycling_centre	amenity/recycling_centre	place	5144	79	48	maki-recycling	Wertstoffhof	Recycling Center
-landuse/grass	landuse/grass	place	5144	14	1	temaki-lawn	Gras	Grass
 office/it	office/it	place	5132	99	23	maki-suitcase	IT-Unternehmen	Information Technology Office
-highway/service/driveway	highway/service/driveway	place	5038	9	0	iD-highway-service	Grundstücks-Zufahrt	Driveway
 man_made/gantry	man_made/gantry	place	5035	0	0	temaki-toll_gantry	Schilderbrücke	Gantry
 office/association	office/association	place	5034	99	24	maki-suitcase	Büro eines Berufs- oder Interessenverbands	Nonprofit Organization Office
 traffic_calming/hump	traffic_calming/hump	place	4972	0	0	temaki-speed_hump	Bremsschwelle (breit)	Speed Hump
@@ -455,7 +443,6 @@ leisure/track	leisure/track	place	4525	19	1	temaki-racetrack_oval	Bahn (Nicht Mo
 railway/railway_crossing	railway/railway_crossing	place	4507	0	0	temaki-x_oblique	Eisenbahn-Eisenbahn-Kreuzung	Railway-Railway Crossing
 man_made/dyke	man_made/dyke	place	4470	9	0		Deich	Levee
 shop/electronics	shop/electronics	place	4461	98	57	fas-plug	Elektronikfachgeschäft	Electronics Store
-landuse/meadow	landuse/meadow	place	4460	7	0	maki-garden	Wiese / Weide	Meadow
 tourism/camp_site	tourism/camp_site	place	3762	92	9	maki-campsite	Campingplatz	Campground
 tourism/camp_site/group_only	tourism/camp_site	place	420	96	2	maki-campsite	Gruppencampinglatz	Group Camping Area
 tourism/camp_site/backcountry	tourism/camp_site	place	264	97	32	maki-campsite	Wildnis-Campingplatz	Backcountry Camping Area
@@ -467,7 +454,6 @@ shop/books	shop/books	place	4196	99	79	fas-book	Buchhandlung	Bookstore
 healthcare/psychotherapist	healthcare/psychotherapist	place	4133	96	35	maki-hospital	Psychotherapeut	Psychotherapist
 aerialway/pylon	aerialway/pylon	place	4120	1	0	temaki-aerialway_pole	Seilbahnmast	Aerialway Pylon
 shop/gift	shop/gift	place	4112	94	55	maki-gift	Geschenkeladen	Gift Shop
-education/kindergarten	education/kindergarten	place	4096	85	18	fas-children	Kindergartengelände	Preschool / Kindergarten Grounds
 office/tax_advisor	office/tax_advisor	place	4016	97	29	maki-suitcase	Steuerberatungskanzlei	Tax Advisor Office
 power/generator	power/generator	place	4007	10	0	temaki-power	Stromgenerator	Power Generator
 craft/metal_construction	craft/metal_construction	place	3999	97	9	temaki-tools	Metallbaubetrieb	Metalworker
@@ -476,12 +462,10 @@ leisure/track/running	leisure/track/running	place	3950	3	0	fas-running	Laufbahn	
 amenity/police	amenity/police	place	3886	90	17	temaki-police_officer	Polizei	Police
 amenity/loading_dock	amenity/loading_dock	place	3872	2	0	fas-truck-loading	Laderampe	Loading Dock
 pipeline/valve	pipeline/valve	place	3868	8	0	temaki-wheel	Durchflussregelung	Pipeline Valve
-highway/unclassified	highway/unclassified	place	3854	74	0	iD-highway-unclassified	Nebenstraße	Minor / Unclassified Road
 amenity/social_facility/nursing_home	amenity/social_facility/nursing_home	place	3853	93	1	maki-wheelchair	Seniorenpflegeheim	Nursing Home
 waterway/milestone	waterway/milestone	place	3853	2	0	temaki-milestone	Gewässerkilometrierung	Waterway Milestone
 shop/massage	shop/massage	place	3842	97	58	temaki-spa	Massagesalon	Massage Shop
 shop/funeral_directors	shop/funeral_directors	place	3839	97	31	maki-cemetery	Beerdigungsinstitut	Funeral Home
-landuse/religious	landuse/religious	place	3811	10	0	maki-place-of-worship	Gelände mit religiöser Nutzung	Religious Area
 historic/castle	historic/castle	place	3755	94	4	roentgen-fort	Burg	Castle
 tourism/caravan_site	tourism/caravan_site	place	3749	95	13	temaki-camper_trailer	Wohnmobil-Stellplatz	RV Park
 healthcare/alternative	healthcare/alternative	place	2374	98	27	fas-spa	Alternativmedizin	Alternative Medicine
@@ -497,14 +481,12 @@ man_made/adit	man_made/adit	place	3680	54	0	temaki-adit_profile	Bergwerk-Stollen
 craft/electrician	craft/electrician	place	3673	98	15	temaki-power	Elektriker	Electrician
 shop/hearing_aids	shop/hearing_aids	place	3590	99	73	temaki-hearing_aid	Hörgerätegeschäft	Hearing Aids Store
 natural/rock	natural/rock	place	3574	33	0	temaki-boulder2	Freistehender Fels	Attached Rock / Boulder
-education/school	education/school	place	3568	89	2	maki-school	Schulgelände	School Grounds
 amenity/childcare	amenity/childcare	place	3548	87	16	pinhead-baby	Kinderbetreuung	Nursery / Childcare
 railway/platform_edge	railway/platform_edge	place	3545	3	0	temaki-board_train	Bahnsteigkante	Platform Edge
 shop/tailor	shop/tailor	place	3531	94	61	temaki-needle_and_spool	Schneider	Tailor
 shop/interior_decoration	shop/interior_decoration	place	3495	98	59	maki-shop	Innenausstattungsgeschäft	Interior Decoration Store
 railway/derail	railway/derail	place	3450	0	0	roentgen-rails_with_derailer	Gleissperre	Railway Derailer
 aeroway/parking_position	aeroway/parking_position	place	3441	11	0	temaki-plane_taxiing	Flugzeugparkposition	Aircraft Parking Position
-natural/water/canal	natural/water/canal	place	3428	5	0	iD-waterway-canal	Kanalfläche	Canal Area
 shop/medical_supply	shop/medical_supply	place	3413	99	65	fas-crutch	Sanitätshaus	Medical Supply Store
 shop/garden_centre	shop/garden_centre	place	3412	91	45	maki-garden-centre	Gartenzentrum	Garden Center
 piste/downhill	piste/downhill	place	3377	35	0	fas-skiing	Skipiste (Abfahrt)	Downhill Ski Run
@@ -539,6 +521,8 @@ shop/stationery	shop/stationery	place	2745	95	63	fas-paperclip	Schreibwarengesch
 amenity/clinic	amenity/clinic	place	2585	95	27	maki-doctor	Ärztezentrum	Clinic
 amenity/clinic/dialysis	amenity/clinic	place	143	94	34	pinhead-kidneys	Dialysezentrum	Dialysis Center
 amenity/clinic/fertility	amenity/clinic	place	12	100	67	maki-hospital	Kinderwunschklinik	Fertility Clinic
+railway/platform	public_transport/platform/light_rail	place	2158	59	0	temaki-board_train	Bahnsteig (Wartebereich)	Train Platform
+public_transport/platform/light_rail	public_transport/platform/light_rail	place	580	85	0	temaki-board_light_rail	Stadtbahn-Haltestelle (Wartebereich)	Light Rail Platform
 leisure/pitch/shooting	leisure/pitch/shooting	place	2690	23	1	fas-crosshairs	Schießbahn	Shooting Range
 office/architect	office/architect	place	2678	98	7	fas-drafting-compass	Architekturbüro	Architect Office
 leisure/stadium	leisure/stadium	place	2673	70	1	maki-pitch	Stadion	Stadium
@@ -566,12 +550,9 @@ shop/deli	shop/deli	place	2363	99	67	fas-jar	Feinkostladen	Delicatessen
 waterway/dam	waterway/dam	place	2357	12	0	maki-dam	Staudamm	Dam
 amenity/arts_centre	amenity/arts_centre	place	2354	98	11	maki-theatre	Kunstzentrum	Arts Center
 amenity/letter_box	amenity/letter_box	place	2352	3	0	temaki-letter_box	Hausbriefkasten	Letter Box
-natural/water/stream	natural/water/stream	place	2352	1	0	iD-waterway-stream	Bachfläche	Stream Area
-type/site	type/site	place	2340	83	6	iD-relation	Standort	Site
 shop/wine	shop/wine	place	2334	97	59	maki-alcohol-shop	Weinhandel	Wine Shop
 emergency/life_ring	emergency/life_ring	place	2333	4	0	pinhead-life_ring	Rettungsring	Life Ring
 amenity/hospital	amenity/hospital	place	2306	97	9	maki-hospital	Krankenhaus	Hospital Grounds
-highway/trunk	highway/trunk	place	2305	14	0	iD-highway-trunk	Schnellstraße	Trunk Road
 tourism/hostel	tourism/hostel	place	2298	95	6	temaki-bunk_beds	Hostel	Hostel
 amenity/car_rental	amenity/car_rental	place	2267	97	45	maki-car-rental	Autovermietung	Car Rental
 natural/saddle	natural/saddle	place	2264	25	0	temaki-saddle	Bergsattel	Saddle
@@ -582,7 +563,6 @@ man_made/tower/defensive	man_made/tower/defensive	place	2206	58	2	maki-castle	Wa
 man_made/cross	man_made/cross	place	2204	18	0	maki-religious-christian	Kreuz ohne religiösen Wert	Cross
 leisure/sports_centre/shooting	leisure/sports_centre/shooting	place	2201	70	3	fas-crosshairs	Schießsportanlage	Shooting Range Facility
 amenity/community_centre/youth_centre	amenity/community_centre/youth_centre	place	2197	96	35	maki-town-hall	Jugendzentrum	Youth Center
-landuse/military	landuse/military	place	801	61	0	temaki-military	Militärgelände	Military Area
 landuse/military/barracks	landuse/military	place	781	40	0	temaki-army_tent	Kaserne	Barracks
 landuse/military/range	landuse/military	place	302	58	0	fas-bullseye	Truppenübungsplatz	Military Range
 landuse/military/training_area	landuse/military	place	131	84	1	temaki-military	Militärisches Trainingsgebiet	Military Training Area
@@ -592,6 +572,8 @@ landuse/military/obstacle_course	landuse/military	place	28	18	0	temaki-tire_cour
 landuse/military/base	landuse/military	place	16	81	0	temaki-anchor_medal	Militärbasis	Military Base
 landuse/military/danger_area_point	landuse/military	place	2	50	0	maki-danger	Militärischer Gefahrenbereich	Military Danger Area
 aeroway/holding_position	aeroway/holding_position	place	2185	1	0	temaki-plane_taxiing	Rollhalteort	Aircraft Holding Position
+amenity/college	education/college	place	1893	97	7	maki-college	Hochschulgelände	College Grounds
+education/college	education/college	place	292	96	8	maki-college	Hochschulgelände	College Grounds
 amenity/marketplace	amenity/marketplace	place	2184	87	81	fas-store	Marktplatz	Marketplace
 emergency/fire_extinguisher	emergency/fire_extinguisher	place	2179	0	0	fas-fire-extinguisher	Feuerlöscher	Fire Extinguisher
 leisure/common	leisure/common	place	2179	34	0	temaki-pedestrian	Öffentliche Fläche, Allmende	Common
@@ -614,7 +596,6 @@ shop/toys	shop/toys	place	2032	98	69	fas-rocket	Spielwarengeschäft	Toy Store
 leisure/pitch/volleyball	leisure/pitch/volleyball	place	2027	4	0	maki-volleyball	Volleyballplatz	Volleyball Court
 barrier/turnstile	barrier/turnstile	place	2026	4	1	temaki-turnstile	Drehkreuz (halbe Höhe)	Turnstile
 office/employment_agency	office/employment_agency	place	2019	99	40	maki-suitcase	Arbeitsvermittlung	Employment Agency
-highway/service/emergency_access	highway/service/emergency_access	place	2014	7	0	iD-highway-service	Zufahrtsstraße für Rettungskräfte	Emergency Access
 leisure/sports_centre/swimming	leisure/sports_centre/swimming	place	2014	90	32	fas-swimmer	Badeanstalt	Swimming Pool Facility
 shop/car_parts	shop/car_parts	place	2014	97	41	fas-car-battery	Autoteilehandel	Car Parts Store
 traffic_calming/cushion	traffic_calming/cushion	place	1993	0	0	roentgen-traffic_cushion	Bodenwelle mit Lücken	Speed Cushion
@@ -625,7 +606,6 @@ leisure/adult_gaming_centre	leisure/adult_gaming_centre	place	1963	90	39	temaki-
 amenity/charging_station/charging_station_bicycle	amenity/charging_station/charging_station_bicycle	place	1961	25	29	temaki-electronic	Fahrrad-Ladestation	Bicycle Charging Station
 shop/dry_cleaning	shop/dry_cleaning	place	1956	95	65	temaki-clothes_hanger	Chemische Reinigung	Dry Cleaner
 shop/art	shop/art	place	1920	97	51	maki-art-gallery	Kunsthandlung	Art Store
-railway/rail	railway/rail	place	1917	46	0	temaki-railway_track	Normalspurbahngleis	Train Track
 man_made/crane	man_made/crane	place	1129	9	0	roentgen-crane	Kran	Crane
 man_made/crane/gantry_crane	man_made/crane	place	475	2	0	roentgen-crane_gantry	Brückenkran	Gantry Crane
 man_made/crane/portal_crane	man_made/crane	place	304	8	0	roentgen-crane_portal	Portalkran	Portal Crane
@@ -661,7 +641,6 @@ waterway/waterfall	waterway/waterfall	place	1642	27	0	roentgen-waterfall	Wasserf
 aeroway/hangar	aeroway/hangar	place	1618	22	0	temaki-hangar	Hangar	Hangar
 leisure/bleachers	leisure/bleachers	place	1611	5	0	temaki-bleachers	Nicht überdachte Tribüne	Bleachers
 leisure/pitch/chess	leisure/pitch/chess	place	1594	5	0	fas-chess-bishop	Großes Schachbrett	Giant Chess Board
-building_part	building_part	place	1572	6	1	roentgen-building_part	Gebäudeteil	Building Part
 amenity/sanitary_dump_station	amenity/sanitary_dump_station	place	1563	4	7	temaki-camper_trailer_dump	Campingtoiletten-Entsorgungsanlage	RV Toilet Disposal
 shop/supermarket/organic	shop/supermarket/organic	place	1516	100	91	maki-grocery	Bio-Supermarkt	Organic Supermarket
 barrier/height_restrictor	barrier/height_restrictor	place	1505	0	0	temaki-height_restrictor	Durchfahrtshöhenbegrenzer	Height Restrictor
@@ -674,9 +653,10 @@ barrier/full-height_turnstile	barrier/full-height_turnstile	place	1445	7	3	roent
 shop/newsagent	shop/newsagent	place	1441	82	60	fas-newspaper	Zeitschriftenhandel	Newsstand
 amenity/cinema	amenity/cinema	place	1440	98	36	maki-cinema	Kino	Cinema
 aeroway/apron	aeroway/apron	place	1436	13	0	temaki-planes	Vorfeld	Airport Apron
+public_transport/stop_position	public_transport/stop_position_light_rail	place	895	82	0	temaki-transit	Halteplatz	Transit Stopping Location
+public_transport/stop_position_light_rail	public_transport/stop_position_light_rail	place	527	100	0	temaki-light_rail	Stadtbahn-Halteplatz	Light Rail Stopping Location
 office/political_party	office/political_party	place	1418	97	20	maki-town-hall	Parteibüro	Political Party Office
 seamark/mooring	seamark/mooring	place	1417	0	0	temaki-horn_cleat	Liegeplatz	Mooring
-barrier/retaining_wall	barrier/retaining_wall	place	1414	9	0	temaki-wall	Stützmauer	Retaining Wall
 man_made/windmill	man_made/windmill	place	1414	72	1	maki-windmill	Windmühle	Windmill
 shop/car/second_hand	shop/car/second_hand	place	1409	91	23	temaki-car_dealer	Gebrauchtwagenhandlung	Used Car Dealership
 shop/tobacco	shop/tobacco	place	1402	95	59	temaki-pipe	Tabakwarengeschäft	Tobacco Shop
@@ -686,8 +666,6 @@ shop/antiques	shop/antiques	place	1379	94	56	temaki-furniture	Antiquitätenhänd
 office/engineer	office/engineer	place	1376	99	9	fas-pen-ruler	Ingenieurbüro	Engineering Office
 leisure/dance	leisure/dance	place	1372	97	10	fas-music	Tanzsaal	Dance Hall
 tourism/information/board/welcome_sign	tourism/information/board/welcome_sign	place	1363	56	0	maki-embassy	Willkommensschild	Welcome Sign
-indoor/room	indoor/room	place	1362	15	6	temaki-room	Zimmer	Room
-area	area	place	1353	21	0		Fläche	Area
 craft/beekeeper	craft/beekeeper	place	1352	60	11	roentgen-bee	Imkerei	Beekeeper
 highway/emergency_bay	highway/emergency_bay	place	1352	0	0	maki-car	Nothaltebucht	Emergency Stopping Place
 shop/fabric	shop/fabric	place	1346	99	63	fas-tape	Stoffgeschäft	Fabric Store
@@ -703,41 +681,39 @@ office/research	office/research	place	1286	93	4	fas-flask	Forschungseinrichtung	
 leisure/garden/community	leisure/garden/community	place	1283	50	4	maki-garden	Gemeinschaftsgarten	Community Garden
 railway/subway_entrance	railway/subway_entrance	place	1279	72	0	maki-entrance	U-Bahn-Eingang	Subway Entrance
 shop/perfumery	shop/perfumery	place	1265	99	66	temaki-perfume	Parfümerie	Perfume Store
-highway/cycleway	highway/cycleway	place	1256	44	0	fas-biking	Radweg	Cycle Path
-type/public_transport/stop_area_group	type/public_transport/stop_area_group	place	1256	98	0	iD-relation	Haltestellenrelation	Transit Stop Area Group
 shop/coffee	shop/coffee	place	1250	99	74	temaki-coffee	Kaffeegeschäft	Coffee Store
 power/generator/source/hydro	power/generator/source/hydro	place	1243	30	0	temaki-power	Wasserturbine	Water Turbine
+education/driving_school	education/driving_school	place	1031	97	48	temaki-car_pool	Fahrschule	Driving School
+amenity/driving_school	education/driving_school	place	195	97	32	temaki-car_pool	Fahrschule	Driving School
 amenity/smoking_area	amenity/smoking_area	place	1223	4	7	fas-smoking	Raucherbereich	Smoking Area
 shop/photo	shop/photo	place	1219	98	67	fas-camera-retro	Fotofachgeschäft	Photography Store
-type/route	type/route	place	1198	97	0	iD-route	Route	Route
 place/locality	place/locality	place	1196	72	0	maki-triangle-stroked	Örtlichkeit	Locality
 shop/telecommunication	shop/telecommunication	place	1196	99	70	maki-telephone	Telekommunikationsfachgeschäft	Telecom Retail Store
 shop/houseware	shop/houseware	place	1188	99	67	fas-blender	Haushaltswarengeschäft	Houseware Store
 pipeline/substation	pipeline/substation	place	1173	6	0	temaki-powered_pump	Pipeline-Unterstation	Pipeline Substation
 network/type/node_network-DE-NL-BE-LU	network/type/node_network-DE-NL-BE-LU	place	1166	5	0		Knotenpunkt des Freizeitnetzes	Recreational Network Node
+public_transport/station_bus	public_transport/station_bus	place	1022	87	0	temaki-board_bus	Busbahnhof / Busterminal	Bus Station / Terminal
+public_transport/station	public_transport/station_bus	place	104	72	0	temaki-transit	Station	Transit Station
+amenity/bus_station	public_transport/station_bus	place	34	85	0	temaki-bus	Busbahnhof / Busterminal	Bus Station / Terminal
 amenity/vending_machine/bicycle_tube	amenity/vending_machine/bicycle_tube	place	1144	22	7	temaki-vending_machine	Fahrradschlauchautomat	Bicycle Inner Tube Vending Machine
-highway/service/parking_aisle	highway/service/parking_aisle	place	1131	4	0	iD-highway-service	Parkplatz-Nebenfahrgasse	Parking Aisle
-highway/motorway	highway/motorway	place	1123	0	0	iD-highway-motorway	Autobahn	Motorway
 amenity/vending_machine/drinks	amenity/vending_machine/drinks	place	1119	10	7	temaki-vending_cold_drink	Getränkeautomat	Drink Vending Machine
 leisure/schoolyard	leisure/schoolyard	place	1092	5	0	pinhead-person_running_after_person	Schulhof	Schoolyard
 shop/seafood	shop/seafood	place	1089	95	60	temaki-fish_cleaning	Fischgeschäft	Seafood Shop
 amenity/gambling	amenity/gambling	place	1084	88	17	fas-coins	Spielhalle	Gambling Hall
+highway/traffic_sign	highway/traffic_sign	place	1079	0	0	fas-directions	Verkehrszeichen	Traffic Sign
 shop/bookmaker	shop/bookmaker	place	1072	96	46	temaki-money_hand	Wettbüro	Bookmaker
 public_transport/station_aerialway	public_transport/station_aerialway	place	1067	35	2	temaki-board_gondola_lift	Lift-/Seilbahn-Station	Aerialway Station
 waterway/access_point	waterway/access_point	place	1067	55	1	temaki-beach	Wasserstraßen-Zugangspunkt	Waterway Access Point
 historic/monument	historic/monument	place	1055	78	1	maki-monument	Monument	Monument
 amenity/dressing_room	amenity/dressing_room	place	1033	7	1	maki-clothing-store	Umkleideraum	Changing Room
 aeroway/windsock	aeroway/windsock	place	1031	0	0	temaki-windsock	Windsack	Windsock
-education/driving_school	education/driving_school	place	1031	97	48	temaki-car_pool	Fahrschule	Driving School
 tourism/artwork/graffiti	tourism/artwork/graffiti	place	1028	29	0	roentgen-spray_can_spraying	Graffiti	Graffiti
 shop/confectionery	shop/confectionery	place	1026	97	67	maki-confectionery	Süßwarenladen	Candy Store
-public_transport/station_bus	public_transport/station_bus	place	1022	87	0	temaki-board_bus	Busbahnhof / Busterminal	Bus Station / Terminal
 amenity/vending_machine/condoms	amenity/vending_machine/condoms	place	1019	2	1	temaki-vending_love	Kondomautomat	Condom Vending Machine
 shop/musical_instrument	shop/musical_instrument	place	1014	99	62	fas-guitar	Musikinstrumentegeschäft	Musical Instrument Store
 leisure/track/cycling	leisure/track/cycling	place	1007	20	0	maki-racetrack-cycling	Radrennbahn	Cycling Track
 shop/rental	shop/rental	place	1002	93	42	fas-dolly	Verleih	Rental Shop
 public_transport/platform/subway	public_transport/platform/subway	place	986	92	0	temaki-board_subway	U-Bahn-Haltestelle (Wartebereich)	Subway Platform
-railway/preserved	railway/preserved	place	977	52	1	temaki-train_steam	Museumsbahn	Heritage Railway Track
 emergency/water_reservoir	emergency/water_reservoir	place	973	20	0	maki-water	Löschwasserbecken	Emergency Water Reservoir
 leisure/golf_course	leisure/golf_course	place	966	92	8	maki-golf	Golfplatz	Golf Course
 office/property_management	office/property_management	place	962	98	30	maki-suitcase	Hausverwaltung	Property Management / Leasing Office
@@ -746,7 +722,6 @@ man_made/gasometer	man_made/gasometer	place	953	10	0	temaki-storage_tank	Gasomet
 amenity/boat_rental	amenity/boat_rental	place	948	81	26	temaki-boat_rental	Bootsverleih	Boat Rental
 shop/paint	shop/paint	place	945	98	47	fas-paint-roller	Farbengeschäft	Paint Store
 public_transport/station_ferry	public_transport/station_ferry	place	938	82	9	temaki-board_ferry	Schiffsanleger	Ferry Terminal
-type/route/bus	type/route/bus	place	926	100	6	temaki-bus	Buslinie	Bus Route
 amenity/studio/radio	amenity/studio	place	233	99	3	fas-microphone	Radiostation	Radio Station
 amenity/studio/audio	amenity/studio	place	207	97	2	fas-microphone	Tonstudio	Recording Studio
 amenity/studio	amenity/studio	place	197	94	3	fas-microphone	Ton-/Fernsehstudio	Studio
@@ -759,22 +734,16 @@ leisure/pitch/archery	leisure/pitch/archery	place	899	44	1	pinhead-target_with_a
 emergency/lifeguard	emergency/lifeguard	place	897	65	9	pinhead-person_sitting_on_lifeguard_stand_above_water	Rettungsschwimmerstation	Lifeguard
 golf/lateral_water_hazard	golf/lateral_water_hazard	place	893	1	0	maki-golf	seitliches Wasserhindernis	Lateral Water Hazard
 barrier/hampshire_gate	barrier/hampshire_gate	place	892	0	0	temaki-gate	Tor aus gespanntem Drahtzaun	Wire Gate
-landuse/residential	landuse/residential	place	876	5	0	maki-residential-community	Wohngebiet	Residential Area
 shop/outdoor	shop/outdoor	place	867	99	67	temaki-compass	Outdoorgeschäft	Outdoors Store
 historic/city_gate	historic/city_gate	place	864	79	1	maki-castle	Stadttor	City Gate
 highway/hitchhiking	highway/hitchhiking	place	863	37	1	far-thumbs-up	Mitfahrbank	Signed Hitchhiking Place
 healthcare/dentist/orthodontics	healthcare/dentist/orthodontics	place	859	98	53	fas-teeth	Kieferorthopäde	Orthodontist
-type/route/piste	type/route/piste	place	858	96	0	fas-skiing	Wintersportroute	Piste / Ski Route
-highway/raceway	highway/raceway	place	857	35	0	temaki-speedway_oval	Motorsport-Rennbahn	Motorsport Racetrack
 amenity/shelter/gazebo	amenity/shelter/gazebo	place	853	24	0	maki-shelter	Aussichtspavillon	Gazebo
-highway/pedestrian_line	highway/pedestrian_line	place	852	91	0	temaki-pedestrian	Fußgängerstraße	Pedestrian Street
 shop/locksmith	shop/locksmith	place	852	95	63	fas-key	Schlüsseldienst	Locksmith
 amenity/clock/sundial	amenity/clock/sundial	place	845	12	0	temaki-clock	Sonnenuhr	Sundial
 shop/clothes/underwear	shop/clothes/underwear	place	836	100	66	temaki-bikini	Unterwäsche-Geschäft	Underwear Store
-landuse/vineyard	landuse/vineyard	place	835	3	0	temaki-grapes	Weinberg	Vineyard
 shop/laundry/self_service	shop/laundry/self_service	place	831	86	79	temaki-laundry	Waschsalon mit Selbstbedienung	Self-Service Laundry
 shop/pet_grooming	shop/pet_grooming	place	830	96	40	temaki-pet_grooming	Tierfriseur	Pet Groomer
-highway/steps	highway/steps	place	820	9	0	iD-highway-steps	Treppe	Steps
 amenity/casino	amenity/casino	place	817	92	36	maki-casino	Kasino	Casino
 shop/tea	shop/tea	place	817	99	77	maki-teahouse	Teegeschäft	Tea Store
 office/accountant	office/accountant	place	813	97	24	temaki-accounting	Buchhaltungsbüro	Accountant Office
@@ -783,7 +752,6 @@ emergency/water_tank	emergency/water_tank	place	799	38	0	temaki-storage_tank	Lö
 craft/window_construction	craft/window_construction	place	797	97	22	temaki-window	Fensterbauer/in	Window Construction
 amenity/social_facility/day_care	amenity/social_facility/day_care	place	791	96	17	maki-wheelchair	Tagespflege	Social Services Day Care / Day Center
 highway/speed_display	highway/speed_display	place	791	0	0	maki-square-stroked	Radar-Geschwindigkeitsanzeiger	Radar Speed Sign
-natural/coastline	natural/coastline	place	787	2	0	temaki-beach	Küstenlinie	Coastline
 piste/sled	piste/sled	place	786	37	0	temaki-sledding	Schlittenhang	Sled Run
 tourism/museum/history	tourism/museum/history	place	780	97	65	temaki-museum	Historisches Museum	History Museum
 amenity/social_centre	amenity/social_centre	place	776	96	11	fas-handshake	Sozialzentrum	Social Center
@@ -791,7 +759,6 @@ leisure/fishing	leisure/fishing	place	770	44	3	fas-fish	Angelplatz	Fishing Spot
 shop/charity	shop/charity	place	767	99	78	pinhead-shopping_bag_with_heart	Sozialkaufhaus	Charity Store
 emergency/disaster_response	emergency/disaster_response	place	765	99	3	fas-helmet-safety	Technisches Hilfswerk	Disaster Response Station
 amenity/social_facility/food_bank	amenity/social_facility/food_bank	place	763	98	56	temaki-social_facility	Lebensmittelausgabe	Food Bank
-type/site/climbing/crag	type/site/climbing/crag	place	748	100	0	temaki-climbing	Kletterfelsen	Climbing Crag
 craft/joiner	craft/joiner	place	742	90	9	fas-hammer	Tischlerei	Joiner
 office/financial_advisor	office/financial_advisor	place	742	97	25	maki-suitcase	Finanzberatung	Financial Advisor
 craft/brewery	craft/brewery	place	740	95	21	temaki-storage_fermenter	Handwerksbrauerei	Craft Brewery
@@ -808,7 +775,7 @@ tourism/zoo	tourism/zoo	place	722	91	48	temaki-zoo	Zoo	Zoo
 craft/glaziery	craft/glaziery	place	718	96	22	temaki-window	Glaserei	Glaziery
 office/therapist	office/therapist	place	716	96	20	maki-suitcase	Therapeut	Therapist Office
 barrier/sally_port	barrier/sally_port	place	710	7	1	fas-dungeon	Sicherheitsschleuse	Sally Port
-natural/scree	natural/scree	place	703	4	0		Hangschutt, Schutt	Scree
+man_made/courtyard	man_made/courtyard	place	707	11	0	maki-square-stroked	Innenhof	Courtyard
 man_made/fuel_pump	man_made/fuel_pump	place	702	1	0	maki-fuel	Tanksäule	Gas Pump
 amenity/animal_shelter	amenity/animal_shelter	place	699	89	25	maki-veterinary	Tierheim	Animal Shelter
 craft/tiler	craft/tiler	place	699	98	14	temaki-brick_trowel	Fliesenleger	Tiler
@@ -824,32 +791,26 @@ craft/cleaning	craft/cleaning	place	669	99	19	temaki-vacuum	Gebäudereinigung	Cl
 aeroway/gate	aeroway/gate	place	668	3	0	fas-plane	Flugsteig	Airport Gate
 shop/hairdresser/barber	shop/hairdresser/barber	place	668	96	56	temaki-beauty_salon	Barbier	Barber
 shop/lottery	shop/lottery	place	664	73	46	fas-ticket-alt	Lottoannahmestelle	Lottery Shop
-landuse/railway	landuse/railway	place	663	35	1	temaki-train	Bahngelände	Railway Corridor
-landuse/farmyard	landuse/farmyard	place	661	66	3	maki-farm	Landwirtschaftlicher Betrieb	Farmyard
 leisure/swimming_area	leisure/swimming_area	place	652	33	5	fas-swimmer	Natürlicher Badebereich	Natural Swimming Area
 shop/hifi	shop/hifi	place	652	95	53	temaki-speaker	HiFi-Laden	Hifi Store
 healthcare/rehabilitation	healthcare/rehabilitation	place	644	92	7	pinhead-person_squatting_and_person_reaching_up	Reha-Klinik	Rehabilitation Facility
 shop/bathroom_furnishing	shop/bathroom_furnishing	place	639	98	52	fas-bath	Badeinrichtungsgeschäft	Bathroom Furnishing Store
 healthcare/counselling	healthcare/counselling	place	638	98	34	fas-comments	Gesundheitsberatung	Counseling Center
 traffic_calming/rumble_strip	traffic_calming/rumble_strip	place	637	0	0	temaki-rumble_strip	Rüttelstreifen	Rumble Strip
-waterway/stream	waterway/stream	place	637	72	0	iD-waterway-stream	Bach	Stream
 shop/pastry	shop/pastry	place	628	98	60	maki-bakery	Konditorei	Pastry Shop
 office/coworking	office/coworking	place	626	98	43	fas-users	Coworking-Büro	Coworking Space
 craft/sawmill	craft/sawmill	place	621	78	7	maki-logging	Sägewerk	Sawmill
 amenity/community_centre/community_hall	amenity/community_centre/community_hall	place	619	93	19	maki-town-hall	Gemeinschaftshaus	Community Hall
 office/notary	office/notary	place	618	95	28	fas-stamp	Notariat	Notary Office
 entrance/emergency_ward_entrance	entrance/emergency_ward_entrance	place	615	40	11	maki-hospital	Eingang Notaufnahme	Emergency Room Entrance
-highway/raceway/motocross	highway/raceway/motocross	place	614	11	0	fas-motorcycle	Motocross-Rennbahn	Motocross Racetrack
 office/energy_supplier	office/energy_supplier	place	609	97	42	temaki-briefcase_bolt	Energieversorgungsunternehmen	Energy Supplier Office
 piste/hike	piste/hike	place	603	32	0	temaki-snow_shoeing	Winterwanderweg	Snowshoeing / Winter Hiking Trail
 seamark/beacon_lateral	seamark/beacon_lateral	place	601	1	0		Seitliche Bake	Channel Beacon
 craft/upholsterer	craft/upholsterer	place	599	98	36	fas-couch	Raumausstatter	Upholsterer
 amenity/vending_machine/ice_cream	amenity/vending_machine/ice_cream	place	595	23	16	temaki-vending_ice_cream	Speiseeis-Automat	Ice Cream Vending Machine
 leisure/bathing_place	leisure/bathing_place	place	591	25	6	pinhead-person_in_water	Badeplatz	Bathing Place
-waterway/canal	waterway/canal	place	588	92	0	iD-waterway-canal	Kanal	Canal
 shop/bag	shop/bag	place	587	98	66	fas-suitcase-rolling	Taschen / Koffergeschäft	Bag / Luggage Store
 office/union	office/union	place	584	100	12	fas-hand-back-fist	Gewerkschaftsbüro	Labor Union Office
-public_transport/platform/light_rail	public_transport/platform/light_rail	place	580	85	0	temaki-board_light_rail	Stadtbahn-Haltestelle (Wartebereich)	Light Rail Platform
 aerialway/drag_lift	aerialway/drag_lift	place	579	62	1	temaki-drag_lift	Schlepplift	Drag Lift
 shop/electrical	shop/electrical	place	579	98	41	temaki-power	Elektrofachgeschaft	Electrical Equipment Store
 power/generator/method/solar_thermal_collector	power/generator/method/solar_thermal_collector	place	578	1	0	fas-solar-panel	Thermischer Solarkollektor	Solar Thermal Collector
@@ -858,35 +819,34 @@ amenity/photo_booth	amenity/photo_booth	place	561	33	13	fas-person-booth	Fotoaut
 shop/music	shop/music	place	559	98	69	fas-compact-disc	Musikgeschäft	Music Store
 amenity/hookah_lounge	amenity/hookah_lounge	place	557	95	28	fas-smoking	Shisha Bar	Hookah Lounge
 amenity/vending_machine/eggs	amenity/vending_machine/eggs	place	553	21	15	temaki-vending_eggs	Eiverkaufsautomat	Egg Vending Machine
-waterway/ditch	waterway/ditch	place	546	68	0	iD-waterway-ditch	Wassergraben	Ditch
 craft/carpenter	craft/carpenter	place	545	90	9	fas-hammer	Zimmerer	Carpenter
 amenity/dojo	amenity/dojo	place	540	95	14	pinhead-person_wearing_martial_arts_belt_front_kicking	Kampfsportstudio	Dojo / Martial Arts Academy
 amenity/toilets/disposal/pitlatrine	amenity/toilets/disposal/pitlatrine	place	540	5	5	temaki-latrine	Grubenlatrine	Pit Latrine
-highway/living_street	highway/living_street	place	538	87	0	iD-highway-living-street	Verkehrsberuhigter Bereich	Living Street
 public_transport/station_subway	public_transport/station_subway	place	538	99	0	temaki-board_subway	U-Bahn-Station	Subway Station
+railway/halt	railway/halt	place	535	98	0	temaki-rail_flag	Eisenbahn-Station	Train Station (Halt / Request)
 craft/distillery	craft/distillery	place	529	96	21	temaki-storage_fermenter	Brennerei	Distillery
-public_transport/stop_position_light_rail	public_transport/stop_position_light_rail	place	527	100	0	temaki-light_rail	Stadtbahn-Halteplatz	Light Rail Stopping Location
 craft/agricultural_engines	craft/agricultural_engines	place	521	94	23	fas-tractor	Landmaschinenmechaniker	Agricultural Engines Mechanic
 shop/clothes/wedding	shop/clothes/wedding	place	521	98	55	temaki-gown	Hochzeitskleidungsgeschäft	Wedding Clothes Store
 man_made/quay	man_made/quay	place	520	20	0	temaki-quay	Kai	Quay
 leisure/sports_centre/climbing	leisure/sports_centre/climbing	place	519	90	58	temaki-abseiling	Kletterhalle	Climbing Gym
 amenity/vending_machine/bottle_return	amenity/vending_machine/bottle_return	place	513	2	5	roentgen-vending_bottle	Leergutautomat	Bottle Return Machine
+leisure/slipway_drivable	leisure/slipway_drivable	place	320	4	0	maki-slipway	Slipanlage (befahrbar)	Slipway (Drivable)
+highway/service_area	leisure/slipway_drivable	place	193	9	0	iD-highway-service	Betriebs-/Rangierfläche	Paved Service Area
 shop/e-cigarette	shop/e-cigarette	place	508	97	66	fas-smoking	E-Zigarettengeschäft	E-Cigarette Shop
-landuse/industrial	landuse/industrial	place	503	49	2	maki-industry	Industriegebiet	Industrial Area
 man_made/petroleum_well	man_made/petroleum_well	place	502	6	0	temaki-oil_well	Erdölpumpe	Oil Well
 shop/tiles	shop/tiles	place	498	97	41	temaki-tiling	Fliesenhändler	Tile Shop
-highway/corridor	highway/corridor	place	496	0	0	temaki-pedestrian_walled	Gang im Innenraum	Indoor Corridor
 emergency/water_reservoir_covered	emergency/water_reservoir_covered	place	495	29	0	fas-house-flood-water	Notfall-Wasserreservoir (unterirdisch)	Emergency Water Reservoir (Underground)
 office/moving_company	office/moving_company	place	494	98	20	fas-people-carry	Umzugsfirma	Moving Company Office
 craft/pottery	craft/pottery	place	493	95	33	temaki-vase	Töpferei	Pottery Maker
 barrier/bump_gate	barrier/bump_gate	place	489	0	0	maki-roadblock	Anstoßgatter	Bump Gate
 traffic_calming/dip	traffic_calming/dip	place	489	0	0	temaki-speed_dip	Bodensenke	Dip
 amenity/animal_boarding	amenity/animal_boarding	place	481	94	14	maki-veterinary	Tierpension	Animal Boarding Facility
-highway/primary_link	highway/primary_link	place	478	16	0	iD-highway-primary-link	Hauptverbindungsstraßenanschluss	Primary Link
 military/trench	military/trench	place	477	2	0	temaki-trench	Schützengraben	Military Trench
 public_transport/station_light_rail	public_transport/station_light_rail	place	476	100	0	temaki-board_light_rail	Stadtbahn-Station	Light Rail Station
 amenity/binoculars	amenity/binoculars	place	467	4	0	temaki-binoculars	Stationäres Aussichtsfernrohr	Mounted Binoculars
 public_transport/stop_position_ferry	public_transport/stop_position_ferry	place	465	94	2	temaki-ferry	Fähranlegeplatz	Ferry Stopping Location
+education/university	education/university	place	261	94	5	maki-college	Universitätsgelände	University Grounds
+amenity/university	education/university	place	203	96	4	maki-college	Universitätsgelände	University Grounds
 shop/fireplace	shop/fireplace	place	462	97	45	temaki-fireplace	Kachelofenladen	Fireplace Store
 amenity/mortuary	amenity/mortuary	place	461	22	0	maki-cemetery	Leichenhaus	Morgue
 office/surveyor	office/surveyor	place	459	98	21	fas-vest	Sachverständigenbüro	Surveyor Office
@@ -894,21 +854,21 @@ amenity/community_centre/cultural_centre	amenity/community_centre/cultural_centr
 shop/health_food	shop/health_food	place	458	97	76	maki-shop	Reformhaus	Health Food Store
 amenity/research_institute	amenity/research_institute	place	456	96	2	fas-flask	Forschungseinrichtung	Research Institute Grounds
 leisure/garden/botanical	leisure/garden/botanical	place	452	77	14	maki-garden	Botanischer Garten	Botanical Garden
-barrier/jersey_barrier	barrier/jersey_barrier	place	449	0	0	roentgen-barrier_jersey	Jersey-Barriere	Jersey Barrier
 office/financial	office/financial	place	448	98	14	maki-suitcase	Finanzvermittlung	Financial Office
 shop/watches	shop/watches	place	444	98	61	maki-watch	Uhrengeschäft	Watches Shop
 historic/aircraft	historic/aircraft	place	442	58	0	roentgen-plane	Historisches Flugzeug	Historic Aircraft
 shop/carpet	shop/carpet	place	441	97	53	fas-tape	Teppichgeschäft	Carpet Store
 shop/curtain	shop/curtain	place	441	97	50	temaki-curtains	Vorhanggeschäft	Curtain Store
 office/telecommunication	office/telecommunication	place	438	93	34	maki-suitcase	Telekommunikationsunternehmen	Telecom Office
+office/travel_agent	office/travel_agent	place	436	97	45	maki-suitcase	Reisebüro	Travel Agency
 railway/yard	railway/yard	place	433	100	0	temaki-freight_car	Gleisharfe	Rail Yard
 craft/key_cutter	craft/key_cutter	place	429	93	62	fas-key	Schlüsselschneider	Key Cutter
 public_transport/platform/bus_tram_point	public_transport/platform/bus_tram_point	place	429	97	0	temaki-tram	Straßenbahn- und Bushaltestelle	Tram & Bus Stop
 tourism/artwork/bust	tourism/artwork/bust	place	425	65	0	pinhead-bust_on_plinth	Büste	Bust
-landuse/orchard	landuse/orchard	place	421	40	1	maki-park	Obstplantage	Orchard
-natural/shingle	natural/shingle	place	420	3	0		Geröll	Shingle
 tourism/theme_park	tourism/theme_park	place	417	96	51	maki-amusement-park	Themenpark	Theme Park
 allotments/plot	allotments/plot	place	416	0	0	temaki-garden_bed	Gemeinschaftsgartenparzelle	Community Garden Plot
+education/music_school	education/music_school	place	303	95	19	fas-music	Musikschule	Music School
+amenity/music_school	education/music_school	place	111	97	14	fas-music	Musikschule	Music School
 man_made/cairn	man_made/cairn	place	407	6	0	temaki-cairn	Steinmännchen	Cairn
 shop/fashion_accessories	shop/fashion_accessories	place	406	99	58	temaki-fashion_accessories	Geschäft für Modeaccessoires	Fashion Accessories Store
 piste/skitour	piste/skitour	place	404	28	0	fas-skiing-nordic	Skitourentrail	Ski Touring Trail
@@ -929,17 +889,16 @@ healthcare/laboratory	healthcare/laboratory	place	377	96	20	fas-vial	Medizinisch
 amenity/vending_machine/coffee	amenity/vending_machine/coffee	place	376	4	15	temaki-vending_hot_drink	Kaffeeautomat	Coffee Vending Machine
 craft/tinsmith	craft/tinsmith	place	376	97	9	temaki-tools	Spengler/Klempner	Tinsmith
 climbing/route	climbing/route	place	369	94	0	temaki-climbing	Kletterroute	Climbing Route
-highway/trunk_link	highway/trunk_link	place	367	3	0	iD-highway-trunk-link	Schnellstraßenanschluss	Trunk Link
 amenity/luggage_locker	amenity/luggage_locker	place	364	6	11	temaki-suitcase_key	Gepäckschließfach	Luggage Locker
 shop/caravan	shop/caravan	place	361	97	36	temaki-camper_trailer	Wohnwagengeschäft	RV Dealership
 leisure/pitch/baseball	leisure/pitch/baseball	place	360	21	0	maki-baseball	Baseballfeld	Baseball Field
 shop/leather	shop/leather	place	360	98	62	temaki-handbag	Lederwarengeschäft	Leather Store
 office/foundation	office/foundation	place	355	99	7	maki-suitcase	Stiftung	Foundation Office
+office/physician	office/physician	place	352	91	26	maki-suitcase	Arztpraxis	Physician
 shop/appliance	shop/appliance	place	347	97	59	temaki-laundry	Haushaltselektrogerätegeschäft	Appliance Store
 climbing/crag	climbing/crag	place	346	97	1	temaki-climbing	Kletterfelsen	Climbing Crag
 attraction/carousel	attraction/carousel	place	345	33	4	temaki-amusement_park	Karussell	Carousel
 craft/plumber	craft/plumber	place	343	97	12	temaki-plumber	Sanitärbetrieb	Plumber
-landuse/greenhouse_horticulture	landuse/greenhouse_horticulture	place	342	5	1	roentgen-building_with_plant	Gewächshäuser	Greenhouse Horticulture
 leisure/bandstand	leisure/bandstand	place	341	45	2	fas-music	Musikpavillon	Bandstand
 shop/baby_goods	shop/baby_goods	place	341	99	70	fas-baby-carriage	Babysachengeschäft	Baby Goods Store
 amenity/prison	amenity/prison	place	337	89	0	maki-prison	Gefängnisanlage	Prison Grounds
@@ -947,10 +906,9 @@ railway/signal_box	railway/signal_box	place	335	86	0	temaki-power_shutoff	Stellw
 tourism/wilderness_hut	tourism/wilderness_hut	place	330	68	2	temaki-cabin	unbewirtschaftete Schutzhütte	Wilderness Hut
 attraction/maze	attraction/maze	place	327	54	15	temaki-maze	Labyrinth	Maze
 emergency/fire_alarm	emergency/fire_alarm	place	324	0	0	fas-bell	Feueralarm-Knopf	Fire Alarm Call Box
+shop/boutique	shop/boutique	place	323	98	48	maki-shop	Boutique	Boutique
 shop/lighting	shop/lighting	place	322	98	62	temaki-desk_lamp	Leuchten- und Lampengeschäft	Lighting Store
 shop/pottery	shop/pottery	place	322	98	61	temaki-vase	Keramikladen	Pottery Store
-type/route_master	type/route_master	place	322	100	0	iD-route-master	Hauptroute	Route Master
-leisure/slipway_drivable	leisure/slipway_drivable	place	320	4	0	maki-slipway	Slipanlage (befahrbar)	Slipway (Drivable)
 aerialway/t-bar	aerialway/t-bar	place	317	91	2	temaki-t_bar_lift	Zweierschlepplift	T-Bar Lift
 traffic_calming/mini_bumps	traffic_calming/mini_bumps	place	314	0	0	roentgen-mini_bumps	Bremsschwelle (kleine Teller)	Mini Speed Bumps
 leisure/pitch/handball	leisure/pitch/handball	place	311	7	0	maki-pitch	Handballplatz	Team Handball Court
@@ -958,25 +916,21 @@ emergency/landing_site	emergency/landing_site	place	308	30	0	maki-heliport	Lande
 craft/blacksmith	craft/blacksmith	place	307	90	10	temaki-anvil_and_hammer	Schmiede	Blacksmith
 amenity/shelter/field_shelter	amenity/shelter/field_shelter	place	305	0	0	temaki-horse_shelter	Weidezelt	Field Shelter
 barrier/wicket_gate	barrier/wicket_gate	place	305	0	1	temaki-gate	Schlupfpforte	Wicket Gate
-area/highway	area/highway	place	303	34	1		Straßenfläche	Road Area
-education/music_school	education/music_school	place	303	95	19	fas-music	Musikschule	Music School
 man_made/lighthouse	man_made/lighthouse	place	302	77	4	maki-lighthouse	Leuchtturm	Lighthouse
 office/security	office/security	place	301	92	14	temaki-briefcase_shield	Sicherheitsdienstleister	Security Office
 shop/motorcycle_repair	shop/motorcycle_repair	place	300	97	43	temaki-motorcycle_repair	Motorradwerkstatt	Motorcycle Repair Shop
 office/graphic_design	office/graphic_design	place	299	98	17	maki-suitcase	Grafikdesign	Graphic Design Office
 amenity/vending_machine/stamps	amenity/vending_machine/stamps	place	297	15	4	temaki-vending_stamps	Briefmarkenautomat	Postage Vending Machine
 leisure/indoor_play	leisure/indoor_play	place	296	94	48	temaki-slide	Innenliegender Spielbereich	Indoor Play Center
-education/college	education/college	place	292	96	8	maki-college	Hochschulgelände	College Grounds
+barrier/planter	barrier/planter	place	293	0	0	maki-garden	Pflanzkübel (Hindernis)	Planter (Barrier)
 shop/pawnbroker	shop/pawnbroker	place	292	98	67	temaki-money_hand	Pfandleihe	Pawnshop
 shop/cheese	shop/cheese	place	290	95	73	pinhead-cheese_wedge	Käseladen	Cheese Store
-waterway/river	waterway/river	place	285	95	1	iD-waterway-river	Fluss	River
 man_made/tower/cooling	man_made/tower/cooling	place	284	9	0	temaki-cooling_tower	Kühlturm	Cooling Tower
 man_made/observatory	man_made/observatory	place	283	77	4	temaki-telescope	Observatorium	Observatory
 man_made/satellite_dish	man_made/satellite_dish	place	283	4	0	fas-satellite-dish	Satellitenschüssel	Satellite Dish
 cycleway/asl	cycleway/asl	place	282	0	0	maki-bicycle	Vorgezogene Aufstellfläche	Advanced Stop Line
 ford	ford	place	280	1	0	roentgen-ford	Furt (Gewässerquerung)	Ford
 public_transport/platform/tram_point	public_transport/platform/tram_point	place	279	96	0	temaki-tram	Straßenbahn-Haltestelle (Wartebereich)	Tram Stop / Platform
-highway/service/alley	highway/service/alley	place	278	37	0	iD-highway-service	Seitengasse	Alley
 leisure/amusement_arcade	leisure/amusement_arcade	place	276	91	33	maki-gaming	Spielhalle für Unterhaltungsspiele	Amusement Arcade
 playground/tunnel_tube	playground/tunnel_tube	place	276	2	0	maki-tunnel	Spieltunnel	Play Tunnel
 amenity/give_box	amenity/give_box	place	275	53	36	fas-box-open	Schenkschrank/Tauschschrank	Free Box
@@ -993,20 +947,15 @@ shop/gold_buyer	shop/gold_buyer	place	268	91	57	fas-hand-holding	Goldankauf	Gold
 tourism/motel	tourism/motel	place	268	91	4	maki-lodging	Motel	Motel
 disc_golf/tee	disc_golf/tee	place	265	5	0	temaki-disc_golf_basket	Disc Golf Abschlagplatz	Disc Golf Tee
 shop/frame	shop/frame	place	265	98	64	temaki-portrait_framed	Bilderrahmengeschäft	Framing Shop
-highway/pedestrian_area	highway/pedestrian_area	place	262	46	1	temaki-pedestrian	Fußgängerzone	Pedestrian Area
-education/university	education/university	place	261	94	5	maki-college	Universitätsgelände	University Grounds
 shop/weapons	shop/weapons	place	261	98	61	temaki-dagger	Waffengeschäft	Weapon Shop
 craft/floorer	craft/floorer	place	260	99	20	temaki-brick_trowel	Bodenleger	Floorer
 leisure/hackerspace	leisure/hackerspace	place	259	98	53	fas-code	Hackerspace	Hackerspace
 aeroway/terminal	aeroway/terminal	place	256	61	2	pinhead-airport_terminal	Flughafenterminal	Airport Terminal
 shop/repair	shop/repair	place	256	93	52	fas-tools	Reparaturgeschäft	Repair Shop
-highway/raceway/karting	highway/raceway/karting	place	255	20	1	temaki-speedway_8	Kartsport-Rennbahn	Karting Racetrack
-highway/secondary_link	highway/secondary_link	place	251	22	0	iD-highway-secondary-link	Landesstraßenanschluss	Secondary Link
 amenity/public_bath	amenity/public_bath	place	249	89	43	fas-water-ladder	Öffentliches Bad	Public Bath
 tourism/alpine_hut	tourism/alpine_hut	place	249	90	18	temaki-cabin	Berghütte	Mountain Lodge
-landuse/commercial	landuse/commercial	place	248	49	7	maki-suitcase	Gewerbegebiet	Commercial Area
-indoor/corridor	indoor/corridor	place	247	3	0	temaki-pedestrian	Korridor im Gebäude	Indoor Corridor
 craft/plasterer	craft/plasterer	place	246	98	6	temaki-brick_trowel	Stuckateur	Plasterer
+natural/wood_point	natural/wood_point	place	243	82	0	maki-park-alt1	Wald ohne forstwirtschaftliche Nutzung	Natural Wood
 amenity/food_court	amenity/food_court	place	241	79	41	roentgen-food_court	Gemeinschaftlicher Gastronomiebereich	Food Court
 natural/water/moat	natural/water/moat	place	237	13	0	maki-water	Burggraben	Moat
 amenity/baking_oven	amenity/baking_oven	place	235	24	1	temaki-bread	Backofen	Baking Oven
@@ -1017,9 +966,7 @@ roller_coaster/track	roller_coaster/track	place	225	26	0	temaki-roller_coaster	A
 barrier/rope	barrier/rope	place	224	0	0	temaki-rope_fence	Seilabsperrung	Rope Fence
 leisure/resort	leisure/resort	place	224	86	6	maki-lodging	Resort	Resort
 place/square	place/square	place	221	75	8	maki-marker-stroked	Platz	Square
-natural/fell	natural/fell	place	220	2	0		Alpine Tundra	Fell
 leisure/sports_centre/climbing_adventure	leisure/sports_centre/climbing_adventure	place	219	93	19	temaki-abseiling	Hochseilgarten	Adventure Park
-railway/narrow_gauge	railway/narrow_gauge	place	219	62	0	temaki-railway_track_narrow	Schmalspurbahngleis	Narrow Gauge Track
 shop/shoe_repair	shop/shoe_repair	place	219	93	65	temaki-hammer_shoe	Schuhreparatur	Shoe Repair Shop
 amenity/vending_machine/flowers	amenity/vending_machine/flowers	place	217	24	15	roentgen-vending_flower	Blumenautomat	Flower Vending Machine
 barrier/border_control	barrier/border_control	place	214	47	7	temaki-passport_checkpoint	Grenzkontrolle	Border Control
@@ -1036,9 +983,7 @@ amenity/polling_station	amenity/polling_station	place	204	95	95	fas-vote-yea	Per
 tourism/zoo/petting	tourism/zoo/petting	place	204	75	30	fas-horse	Streichelzoo	Petting Zoo
 emergency/first_aid_kit	emergency/first_aid_kit	place	201	10	3	fas-medkit	Verbandskasten	First Aid Kit
 shop/flooring	shop/flooring	place	201	99	50	temaki-tools	Fußbodengeschäft	Flooring Supply Shop
-highway/ladder	highway/ladder	place	200	0	1	temaki-crossing_markings-ladder	Leiter	Ladder
 amenity/device_charging_station	amenity/device_charging_station	place	198	8	19	temaki-electronic	Ladestation für Elektrogeräte	Device Charging Station
-barrier/fence/railing	barrier/fence/railing	place	197	0	0	temaki-railing	Geländer	Railing
 aerialway/rope_tow	aerialway/rope_tow	place	195	63	1		Schlepptaulift	Rope Tow Lift
 disc_golf/hole	disc_golf/hole	place	195	0	0	temaki-disc_golf_basket	Disc Golf Loch	Disc Golf Hole
 leisure/ice_rink	leisure/ice_rink	place	195	67	13	fas-skating	Eislaufbahn	Ice Rink
@@ -1050,8 +995,6 @@ playground/splash_pad	playground/splash_pad	place	187	14	3	temaki-splash_pad	Was
 amenity/conference_centre	amenity/conference_centre	place	186	93	4	fas-user-tie	Kongresszentrum	Convention Center
 shop/clothes/workwear	shop/clothes/workwear	place	185	99	65	fas-tshirt	Geschäft für Berufskleidung	Workwear Store
 leisure/pitch/padel	leisure/pitch/padel	place	182	26	1	maki-tennis	Padelplatz	Padel Court
-highway/footway/sidewalk	highway/footway/sidewalk	place	181	15	0	temaki-pedestrian	Bürgersteig	Sidewalk
-landuse/construction	landuse/construction	place	180	44	3	temaki-bulldozer	Baustelle	Construction Area
 man_made/dovecote	man_made/dovecote	place	180	12	0	fas-dove	Taubenschlag	Dovecote
 amenity/social_facility/homeless_shelter	amenity/social_facility/homeless_shelter	place	176	76	14	temaki-social_facility	Obdachlosenheim	Homeless Shelter
 man_made/telescope/optical	man_made/telescope/optical	place	173	45	1	temaki-telescope	Optisches Teleskop	Optical Telescope
@@ -1071,25 +1014,21 @@ shop/party	shop/party	place	163	99	53	temaki-balloon	Partyzubehör	Party Supply 
 leisure/pitch/paintball	leisure/pitch/paintball	place	162	64	9	fas-crosshairs	Paintball Gelände	Paintball Field
 shop/radiotechnics	shop/radiotechnics	place	162	98	47	fas-microchip	Radio / Elektronik-Geschäft	Radio / Electronic Component Store
 craft/caterer	craft/caterer	place	161	93	20	temaki-catering	Catering	Caterer
-highway/construction	highway/construction	place	161	49	0	maki-barrier	Straße in Bau	Road Under Construction
-landuse/aquaculture	landuse/aquaculture	place	161	5	0	maki-aquarium	Aquakultur	Aquaculture
 historic/wreck	historic/wreck	place	160	49	1	roentgen-sinking_ship	Schiffswrack	Shipwreck
 education/dancing_school	education/dancing_school	place	159	99	17	fas-music	Tanzschule	Dance School
 leisure/marina_no_facilities	leisure/marina_no_facilities	place	159	83	1	temaki-sailboat	Liegeplatz ohne Ausstattung	Yacht Berths
 amenity/shelter/sun_shelter	amenity/shelter/sun_shelter	place	157	5	0	maki-shelter	Sonnenschutz	Sun Shelter
 craft/saddler	craft/saddler	place	156	95	32	temaki-tools	Sattlerei	Saddler
 historic/cannon	historic/cannon	place	156	8	0	roentgen-cannon	Kanone	Cannon
-landuse/flowerbed	landuse/flowerbed	place	156	6	0	maki-garden	Blumenbeet	Flowerbed
-landuse/garages	landuse/garages	place	154	1	0	fas-warehouse	Garagenhof	Garage Land Use
 golf/green	golf/green	place	153	8	0	temaki-golf_green	Putting-Grün	Putting Green
 shop/hairdresser_supply	shop/hairdresser_supply	place	152	96	66	temaki-hair_care	Friseurbedarf	Hairdresser Supply Store
 leisure/pitch/table_soccer	leisure/pitch/table_soccer	place	149	2	0	temaki-table_soccer	Kickertisch	Foosball Table
 amenity/theatre/type/amphi	amenity/theatre/type/amphi	place	147	51	1	maki-theatre	Amphitheater	Amphitheater
 amenity/car_pooling	amenity/car_pooling	place	146	39	14	temaki-car_pool	Car-Pooling-Station	Car Pooling Station
+amenity/coworking_space	amenity/coworking_space	place	146	91	29	fas-users	Coworking-Büro	Coworking Space
 craft/bookbinder	craft/bookbinder	place	146	95	44	maki-library	Buchbinder	Bookbinder
 leisure/summer_camp	leisure/summer_camp	place	146	95	1	fas-campground	Sommercamp	Summer Camp
 shop/boat	shop/boat	place	143	95	42	temaki-boat	Bootsgeschäft	Boat Store
-type/route/hiking	type/route/hiking	place	143	100	0	fas-hiking	Wanderweg	Hiking Route
 amenity/crematorium	amenity/crematorium	place	142	81	8	maki-cemetery	Krematorium	Crematorium
 power/generator/method/solar_thermal_collector/location/roof	power/generator/method/solar_thermal_collector/location/roof	place	142	0	0	fas-solar-panel	Thermischer Solarkollektor (Dachmontage)	Rooftop Solar Thermal Collector
 barrier/toll_booth	barrier/toll_booth	place	141	28	1	maki-toll	Mautstation	Toll Booth
@@ -1106,47 +1045,41 @@ man_made/tailings_pond	man_made/tailings_pond	place	132	4	0	roentgen-water_from_
 shop/vacuum_cleaner	shop/vacuum_cleaner	place	132	95	55	temaki-vacuum	Staubsaugergeschäft	Vacuum Cleaner Store
 amenity/dog_toilet	amenity/dog_toilet	place	131	0	0	maki-dog-park	Hundetoilette	Dog Toilet
 bridge/support	bridge/support	place	131	5	0	fas-archway	Brückenaufhängung/-unterstützung	Bridge Support
+education/prep_school	education/prep_school	place	127	97	31	temaki-school	Nachhilfeanbieter	Test Prep / Tutoring School
+amenity/prep_school	education/prep_school	place	4	100	25	temaki-school	Nachhilfeanbieter	Test Prep / Tutoring School
 office/translator	office/translator	place	130	94	22	fas-language	Übersetzer	Translation Office
 amenity/bureau_de_change	amenity/bureau_de_change	place	129	89	47	temaki-money_hand	Geldwechselstube	Currency Exchange
 shop/honey	shop/honey	place	129	60	42	pinhead-honeycomb	Honiggeschäft	Honey Store
-education/prep_school	education/prep_school	place	127	97	31	temaki-school	Nachhilfeanbieter	Test Prep / Tutoring School
 place/island	place/island	place	126	27	0	temaki-island_trees_building	Insel	Island
 office/water_utility	office/water_utility	place	125	93	24	maki-suitcase	Wasserversorgungsunternehmen	Water Utility Office
 shop/spices	shop/spices	place	125	99	73	temaki-spice_bottle	Gewürzladen	Spice Shop
 aerialway/zip_line	aerialway/zip_line	place	123	36	4		Seilrutsche	Zip Line
-landuse/plant_nursery	landuse/plant_nursery	place	122	43	14	fas-seedling	Baumschule, Anzucht von Pflanzen	Plant Nursery
-highway/path/informal	highway/path/informal	place	121	23	0	fas-shoe-prints	Trampelpfad	Informal Path
-barrier/guard_rail	barrier/guard_rail	place	120	0	0	temaki-guard_rail	Leitplanke	Guard Rail
 craft/stonemason	craft/stonemason	place	120	90	30	temaki-brick_trowel	Steinmetz	Stonemason
 shop/groundskeeping	shop/groundskeeping	place	120	96	53	fas-tractor	Geschäft für Gartengeräte	Lawn & Garden Equipment Store
 shop/wigs	shop/wigs	place	119	97	67	roentgen-wig_on_stand	Perückenladen	Wig Shop
 attraction/summer_toboggan	attraction/summer_toboggan	place	118	57	3	temaki-sledding	Sommerrodelbahn	Summer Toboggan
 shop/country_store	shop/country_store	place	118	90	61	fas-hat-cowboy-side	Dorfladen	Rural Supplies Store
-type/destination_sign	type/destination_sign	place	118	1	0	iD-relation	Wegweiser an oder vor Kreuzungen	Destination Sign
 amenity/vending_machine/pizza	amenity/vending_machine/pizza	place	116	31	26	roentgen-vending_pizza	Pizzaautomat	Pizza Vending Machine
 man_made/ski_jump	man_made/ski_jump	place	113	25	0	temaki-ski_jumping	Skisprungturm	Ski Jumping Tower
 amenity/recycling/container/electrical_items	amenity/recycling/container/electrical_items	place	112	2	10	maki-recycling	Elektroschrottcontainer	E-Waste Container
-highway/tertiary_link	highway/tertiary_link	place	111	37	0	iD-highway-tertiary-link	Verbindungsstraßenanschluss	Tertiary Link
 natural/arete	natural/arete	place	110	22	0	temaki-mountain_range	Grat	Arête
 man_made/carpet_hanger	man_made/carpet_hanger	place	109	0	0	maki-picnic-site	Teppichstange	Carpet Hanger
 golf/bunker	golf/bunker	place	108	0	0	maki-golf	Bunker (Golf)	Sand Trap
 public_transport/platform/trolleybus_point	public_transport/platform/trolleybus_point	place	108	98	0	temaki-trolleybus	Oberleitungsbus-Haltestelle (Wartebereich)	Trolleybus Stop
-waterway/drain	waterway/drain	place	107	23	0	iD-waterway-ditch	Entwässerungsgraben	Drain
 waterway/fuel	waterway/fuel	place	107	52	23	maki-fuel	Bootstankstelle	Marine Fuel Station
 aerialway/magic_carpet	aerialway/magic_carpet	place	106	46	1		Laufbandlift	Magic Carpet Lift
 office/guide	office/guide	place	105	92	20	temaki-briefcase_info	Fremdenführer	Tour Guide Office
 military/checkpoint	military/checkpoint	place	104	26	0	temaki-military_checkpoint	Militärischer Kontrollpunkt	Military Checkpoint
 historic/fort	historic/fort	place	103	86	4	pinhead-fort	Historisches Fort	Historic Fort
+office/lawyer/notary	office/lawyer/notary	place	103	95	45	maki-suitcase	Notariat	Notary Office
 waterway/boatyard	waterway/boatyard	place	103	84	4	temaki-boat	Werft	Boatyard
 man_made/flare	man_made/flare	place	102	5	0	temaki-chimney	Gasfackel	Gas Flare
 shop/video_games	shop/video_games	place	101	97	59	maki-gaming	Videospielgeschäft	Video Game Store
-type/site/climbing/area	type/site/climbing/area	place	101	99	1	temaki-climbing	Klettergebiet	Climbing Area
 amenity/payment_terminal	amenity/payment_terminal	place	100	63	20	far-credit-card	Zahlungsterminal	Payment Terminal
 attraction/log_flume	attraction/log_flume	place	100	70	0	maki-ferry	Wildwasserbahn	Log Flume
 highway/trailhead	highway/trailhead	place	100	34	2	fas-hiking	Wanderausgangspunkt	Trailhead
 leisure/sports_centre/karting	leisure/sports_centre/karting	place	100	93	37	fas-flag-checkered	Go-Kart-Anlage	Go Kart Facility
 shop/hunting	shop/hunting	place	100	97	55	temaki-bow_and_arrow	Jagdgeschäft	Hunting Shop
-area/footway	area/footway	place	99	8	2		Fußgängerzone	Footway Area
 emergency/fire_hose	emergency/fire_hose	place	99	15	0	fas-tape	Löschschlauch	Fire Hose
 emergency/lifeboat_station	emergency/lifeboat_station	place	99	89	6	temaki-boat_tour	Rettungsbootstation	Lifeboat Station
 historic/castle/fortress	historic/castle/fortress	place	99	94	9	pinhead-fortress	Festung	Historic Fortress
@@ -1154,7 +1087,6 @@ tourism/information/visitor_centre	tourism/information/visitor_centre	place	99	8
 aerialway/platter	aerialway/platter	place	98	85	1	temaki-platter_lift	Tellerlift	Platter Lift
 shop/printer_ink	shop/printer_ink	place	97	97	63	fas-print	Druckertintengeschäft	Printer Ink Store
 amenity/refugee_site	amenity/refugee_site	place	96	45	1	temaki-tents	Flüchtlingslager	Refugee Camp
-landuse/brownfield	landuse/brownfield	place	96	2	1	temaki-bulldozer	Brachfläche (vormals bebaut)	Brownfield
 golf/tee	golf/tee	place	94	0	0	roentgen-golf_tee	Golf-Abschlag	Tee Box
 shop/catalogue	shop/catalogue	place	94	97	29	maki-shop	Versandhandel	Catalog Shop
 leisure/pitch/badminton	leisure/pitch/badminton	place	92	2	0	maki-tennis	Badmintonplatz	Badminton Court
@@ -1162,37 +1094,33 @@ shop/camera	shop/camera	place	88	99	61	fas-camera-retro	Fotofachgeschäft	Camera
 shop/candles	shop/candles	place	88	98	50	fas-burn	Kerzengeschäft	Candle Shop
 shop/herbalist	shop/herbalist	place	88	99	50	fas-leaf	Kräuterladen	Herbalist
 amenity/stripclub	amenity/stripclub	place	87	95	36	roentgen-pole_dancer	Stripclub	Strip club
-highway/services	highway/services	place	86	97	23	maki-car	Raststätte mit Tankstelle/Restaurant	Service Area
 amenity/exhibition_centre	amenity/exhibition_centre	place	85	96	5	fas-user-tie	Messezentrum	Exposition Center
 golf/fairway	golf/fairway	place	85	27	0	maki-golf	Golf-Fairway	Fairway
+aerialway/station	aerialway/station	place	84	61	2	temaki-gondola_lift	Lift-/Seilbahn-Station	Aerialway Station
 leisure/trampoline_park	leisure/trampoline_park	place	84	74	46	fas-chevron-circle-up	Trampolinpark	Trampoline Park
 office/quango	office/quango	place	84	94	23	maki-suitcase	Mittlerorganisation	Quasi-NGO Office
 shop/dairy	shop/dairy	place	82	84	57	fas-cheese	Milchgeschäft	Dairy Store
+education/language_school	education/language_school	place	77	100	34	temaki-school	Sprachschule	Language School
+amenity/language_school	education/language_school	place	4	100	75	temaki-school	Sprachschule	Language School
 leisure/garden/kitchen	leisure/garden/kitchen	place	81	9	0	fas-carrot	Küchengarten	Kitchen Garden
 shop/swimming_pool	shop/swimming_pool	place	81	96	46	fas-swimmer	Swimmingpoolbedarf	Pool Supply Store
 natural/cape	natural/cape	place	79	92	0	temaki-cape_landform	Kap	Cape
-railway/tram	railway/tram	place	79	8	0	temaki-tram	Straßenbahngleis	Tram Track
-type/route/foot	type/route/foot	place	79	96	0	temaki-pedestrian	Fußwegroute	Walking Route
 amenity/dive_centre	amenity/dive_centre	place	78	92	23	temaki-scuba_diving	Tauchschule	Dive Center
-highway/motorway_link-US-CA	highway/motorway_link-US-CA	place	78	1	0	iD-highway-motorway-link	Autobahnauffahrt, Autobahnabfahrt	Motorway Link
 leisure/pitch/american_football	leisure/pitch/american_football	place	78	19	0	maki-american-football	American-Football-Feld	American Football Field
 public_transport/stop_position_monorail	public_transport/stop_position_monorail	place	78	100	0	temaki-monorail	Einschienenbahn-Halteplatz	Monorail Stopping Location
-education/language_school	education/language_school	place	77	100	34	temaki-school	Sprachschule	Language School
 amenity/kitchen	amenity/kitchen	place	76	5	3	fas-kitchen-set	Gemeinschaftsküche	Communal Kitchen
 highway/cyclist_waiting_aid	highway/cyclist_waiting_aid	place	76	0	0	temaki-guard_rail	Wartehilfe für Radfahrer	Cyclist Waiting Aid
-natural/mud	natural/mud	place	76	16	0	fas-water	Schlamm	Mud
 leisure/disc_golf_course	leisure/disc_golf_course	place	75	77	16	temaki-disc_golf_basket	Discgolfanlage	Disc Golf Course
 craft/scaffolder	craft/scaffolder	place	74	100	4	temaki-scaffold	Gerüstbaubetrieb	Scaffolder
 historic/castle/palace	historic/castle/palace	place	74	99	11	fas-crown	Palast	Palace
-type/route/road	type/route/road	place	74	93	0	iD-highway-unclassified	Straßennetz	Road Route
 healthcare/audiologist	healthcare/audiologist	place	70	97	56	temaki-ear	Audiologe	Audiologist
 man_made/beacon	man_made/beacon	place	70	20	0	maki-communications-tower	Bake	Beacon
 man_made/tower/minaret	man_made/tower/minaret	place	69	0	0	temaki-domed_tower	Minarett	Minaret
-place/neighbourhood	place/neighbourhood	place	69	97	0	maki-triangle-stroked	Wohngegend	Neighborhood
-waterway/canal/lock	waterway/canal/lock	place	69	93	9	iD-waterway-canal	Kanalschleuse	Canal Lock
+office/administrative	office/administrative	place	69	93	16	maki-suitcase	Verwaltungsamt	Administrative Office
 healthcare/birthing_center	healthcare/birthing_center	place	68	100	10	fas-baby	Geburtshaus	Birthing Center
 man_made/milk_churn_stand	man_made/milk_churn_stand	place	67	13	0	temaki-milk_jug	Milchrampe	Milk Churn Stand
 piste/take_off	piste/take_off	place	67	0	0	temaki-ski_jumping	Skisprungabsprung	Ski Jumping Take-Off
+amenity/charging_station/charging_station_bicycle_designated	amenity/charging_station/charging_station_bicycle_designated	place	64	17	28	temaki-electronic	Fahrrad-Ladestation	Bicycle Charging Station
 public_transport/platform/monorail	public_transport/platform/monorail	place	63	84	0	temaki-board_monorail	Einschienenbahn-Haltestelle (Wartebereich)	Monorail Platform
 shop/trophy	shop/trophy	place	62	97	65	fas-trophy	Trophäengeschäft	Trophy Shop
 aeroway/jet_bridge	aeroway/jet_bridge	place	61	0	0	temaki-pedestrian_walled	Fluggastbrücke	Jetway
@@ -1208,14 +1136,11 @@ playground/trampoline	playground/trampoline	place	56	34	4	temaki-trampoline	Tram
 amenity/bicycle_wash	amenity/bicycle_wash	place	55	16	9	temaki-bicycle_wash	Fahrradwaschanlage	Bicycle Wash
 craft/photographic_laboratory	craft/photographic_laboratory	place	55	96	49	fas-film	Fotolabor	Photographic Laboratory
 shop/anime	shop/anime	place	55	100	78	fas-dragon	Anime- / Manga-Geschäft	Anime / Manga Shop
-landuse/education	landuse/education	place	54	61	2	temaki-school	Bildungsbereich	Educational Area
 amenity/library_dropoff	amenity/library_dropoff	place	53	11	13	pinhead-book_with_bookmark_in_slot	Buchrückgabe	Book Return Drop Box
 attraction/kiddie_ride	attraction/kiddie_ride	place	53	17	4	temaki-amusement_park	Kinder-Fahrautomat	Kiddie Ride
 shop/piercing	shop/piercing	place	53	98	64	roentgen-circle_empty	Piercing-Studio	Piercing Studio
 power/plant/source/hydro	power/plant/source/hydro	place	52	92	0	maki-dam	Wasserkraftwerk	Hydroelectric Power Station
-waterway/stream_intermittent	waterway/stream_intermittent	place	52	42	0	iD-waterway-stream	Periodischer Bach	Intermittent Stream
 shop/water_sports	shop/water_sports	place	51	100	47	fas-swimmer	Wassersportgeschäft	Watersport / Swim Shop
-area/highway/traffic_island	area/highway/traffic_island	place	49	0	0		Verkehrsinselfläche	Traffic Island Area
 attraction/bumper_car	attraction/bumper_car	place	49	67	0	fas-car-crash	Autoscooter	Bumper Cars
 man_made/ceremonial_gate	man_made/ceremonial_gate	place	49	10	0	fas-archway	Zeremonientor	Ceremonial Gate
 playground/seesaw	playground/seesaw	place	49	10	2	temaki-seesaw	Wippe	Seesaw
@@ -1228,60 +1153,48 @@ natural/volcano	natural/volcano	place	47	94	0	maki-volcano	Vulkan	Volcano
 shop/clothes/suits	shop/clothes/suits	place	47	100	70	fas-tshirt	Anzugsgeschäft	Suits Store
 shop/household_linen	shop/household_linen	place	47	98	66	temaki-cloth	Haushaltswäschegeschäft	Household Linen Shop
 healthcare/sample_collection	healthcare/sample_collection	place	46	57	43	fas-vial	Probensammlungseinrichtung	Sample Collection Facility
-route/ferry	route/ferry	place	46	87	48	temaki-ferry	Fährstrecke	Ferry Route
 aerialway/gondola	aerialway/gondola	place	45	100	9	temaki-gondola_lift	Gondelbahn	Gondola Lift
 leisure/pitch/bowls	leisure/pitch/bowls	place	44	16	0	maki-pitch	Bowlingrasen	Bowling Green
 leisure/pitch/rugby_union	leisure/pitch/rugby_union	place	44	36	0	maki-american-football	Rugby-Union-Feld	Rugby Union Field
 playground/zipwire	playground/zipwire	place	44	20	2	temaki-zip_wire	Spiel-Seilrutsche	Play Zip Line
 public_transport/platform/ferry	public_transport/platform/ferry	place	44	75	0	temaki-board_ferry	Fährterminal (Wartebereich)	Ferry Platform
-railway/light_rail	railway/light_rail	place	44	16	0	temaki-light_rail	Stadtbahngleis	Light Rail Track
 attraction/train	attraction/train	place	42	90	10	temaki-train_kids	Touristenzug	Tourist Train
 historic/pillory	historic/pillory	place	41	49	0	maki-monument	Pranger	Historic Pillory
-place/isolated_dwelling	place/isolated_dwelling	place	41	90	0	maki-home	Einzelsiedlung	Isolated Dwelling
 tourism/aquarium	tourism/aquarium	place	41	83	61	maki-aquarium	Aquarium	Aquarium
 traffic_sign/maxspeed-US-CA-LR	traffic_sign/maxspeed-US-CA-LR	place	41	5	0	maki-square-stroked	Höchstgeschwindigkeits-Schild	Speed Limit Sign
 shop/mobile_phone_accessories	shop/mobile_phone_accessories	place	40	95	45	fas-mobile-screen	Geschäft für Handyzubehör	Mobile Phone Accessory Store
 attraction/drop_tower	attraction/drop_tower	place	39	92	0	temaki-tower	Freifallturm	Drop Tower Ride
 attraction/swing_carousel	attraction/swing_carousel	place	39	69	0	temaki-tower	Kettenkarussell	Swing Carousel
 barrier/spikes	barrier/spikes	place	39	0	0	temaki-spike_strip	Nagelstreifen	Spike Strip
-landuse/aquaculture/fish	landuse/aquaculture/fish	place	38	5	0	fas-fish	Fischzucht	Fish Farm / Hatchery
 leisure/pitch/futsal	leisure/pitch/futsal	place	38	5	0	maki-soccer	Futsalplatz	Futsal Court
 leisure/sports_centre/horse_racing	leisure/sports_centre/horse_racing	place	38	87	0	maki-racetrack-horse	Pferderennbahn	Horse Race Course
 man_made/video_wall	man_made/video_wall	place	38	3	0	temaki-billboard	Großbildleinwand	Digital Screen
 office/private_investigator	office/private_investigator	place	38	100	13	fas-user-secret	Privatdetektiv	Private Investigator Office
-place/hamlet	place/hamlet	place	38	97	0	maki-triangle-stroked	Weiler	Hamlet
 man_made/windpump	man_made/windpump	place	37	24	0	temaki-windpump	Windpumpe	Windpump
 natural/peninsula	natural/peninsula	place	37	97	0	temaki-cape_landform	Halbinsel	Peninsula
 power/plant/source/solar/photovoltaic	power/plant/source/solar/photovoltaic	place	37	30	0	fas-solar-panel	Solarpark	Solar Farm
-type/route/bicycle	type/route/bicycle	place	37	46	0	maki-bicycle	Radroute	Bicycle Route
-type/route/railway	type/route/railway	place	37	92	0	temaki-railway_track	Kursbuchstrecke	Railway Route
 aerialway/j-bar	aerialway/j-bar	place	36	58	0	temaki-j_bar_lift	Einerschlepplift	J-Bar Lift
 club/scout	club/scout	place	36	94	6	fas-handshake	Pfadfinderstamm	Scout Group
 craft/shoemaker	craft/shoemaker	place	36	92	72	temaki-hammer_shoe	Schuster	Shoemaker
 historic/millstone	historic/millstone	place	35	17	0	roentgen-circle_with_dot	Mühlstein	Millstone
-landuse/retail	landuse/retail	place	35	51	17	maki-commercial	Einzelhandel	Retail Area
 craft/basket_maker	craft/basket_maker	place	34	97	26	temaki-vase	Korbflechterei	Basket Maker
-highway/service/drive-through	highway/service/drive-through	place	34	3	0	iD-highway-service	Drive-Through-Geschäft	Drive-Through
 man_made/tower/pagoda	man_made/tower/pagoda	place	34	9	0	fas-vihara	Pagode	Pagoda
 public_transport/station_monorail	public_transport/station_monorail	place	34	97	0	temaki-board_monorail	Einschienenbahn-Station	Monorail Station
 shop/bbq	shop/bbq	place	34	100	56	maki-bbq	Grillgeschäft	Barbecue Shop
-indoor/area	indoor/area	place	33	33	6	temaki-room	Fläche im Gebäude	Indoor Area
+shop/hobby	shop/hobby	place	34	97	38	fas-dragon	Bastelgeschäft	Hobby Shop
 man_made/telescope	man_made/telescope	place	33	52	0	fas-satellite-dish	Teleskop	Telescope
 waterway/sanitary_dump_station	waterway/sanitary_dump_station	place	33	0	3	temaki-waste	Schiffstoilettenentsorgungsanlage	Marine Toilet Disposal
 amenity/vending_machine/ice_cubes	amenity/vending_machine/ice_cubes	place	32	3	6	temaki-vending_ice	Eisverkaufsautomat	Ice Vending Machine
-place/suburb	place/suburb	place	32	100	0	maki-triangle-stroked	Stadtteil / Vorort	Borough / Suburb
 shop/esoteric	shop/esoteric	place	32	100	59	pinhead-crystal_ball_on_sphere_stand	Esoterischer Laden	Esoteric Store
 amenity/lavoir	amenity/lavoir	place	31	32	3	temaki-detergent_bottle	Waschhaus	Lavoir
 attraction/river_rafting	attraction/river_rafting	place	31	65	13	pinhead-person_riding_tube_on_water	Flussrafting	River Rapids Ride
 man_made/compass_rose	man_made/compass_rose	place	31	6	0	temaki-compass	Kompassrose	Compass Rose
 piste/downhill/halfpipe	piste/downhill/halfpipe	place	31	0	0	fas-snowboarding	Half-Pipe	Snowsports Half-Pipe
-highway/busway	highway/busway	place	30	23	0	temaki-bus	Busstraße	Busway
 waterway/water_point	waterway/water_point	place	30	3	10	maki-drinking-water	Frischwasser für Bootstanks	Marine Drinking Water
 shop/pyrotechnics	shop/pyrotechnics	place	29	97	31	temaki-rocket_firework	Feuerwerksgeschäft	Fireworks Store
 attraction/big_wheel	attraction/big_wheel	place	28	71	7	maki-amusement-park	Riesenrad	Ferris Wheel
 entrance/staircase	entrance/staircase	place	28	43	4	maki-entrance-alt1	Treppenhauseingang	Staircase Entrance
 shop/pasta	shop/pasta	place	28	100	68	fas-plate-wheat	Nudelgeschäft	Pasta Store
-type/route/train	type/route/train	place	28	100	0	temaki-train	Bahnlinie	Train Route
 aerialway/cable_car	aerialway/cable_car	place	27	93	0	fas-tram	Pendelbahn	Cable Car
 amenity/vending_machine/bread	amenity/vending_machine/bread	place	27	19	15	temaki-vending_bread	Brotverkaufsautomat	Bread Vending Machine
 craft/signmaker	craft/signmaker	place	27	100	33	fas-sign-hanging	Schilder- und Lichtreklamehersteller	Signmaker
@@ -1296,16 +1209,10 @@ club/sport	club/sport	place	24	92	8	maki-pitch	Sportverein	Sports Club
 golf/driving_range	golf/driving_range	place	24	50	0	maki-golf	Golf Driving Range	Driving Range
 playground/slide	playground/slide	place	24	8	4	temaki-slide2	Rutsche	Slide
 amenity/toy_library	amenity/toy_library	place	22	59	50	fas-chess-knight	Spielzeugbibliothek	Toy Library
-type/waterway	type/waterway	place	22	77	0	iD-waterway-stream	Wasserstraße	Waterway
 golf/clubhouse	golf/clubhouse	place	21	62	14	maki-golf	Golf Klubhaus	Golf Clubhouse
-landuse/industrial/depot	landuse/industrial/depot	place	21	71	14	roentgen-buses	Depot	Depot
 leisure/hot_tub	leisure/hot_tub	place	21	5	0	fas-hot-tub-person	Whirlpool	Hot Tub
 shop/nuts	shop/nuts	place	21	95	29	roentgen-hazelnut_with_leaves	Nussgeschäft	Nuts Shop
-type/route/mtb	type/route/mtb	place	21	100	5	maki-bicycle	Mountain Biking Route	Mountain Biking Route
-place/town	place/town	place	20	100	0	maki-town	Kleinstadt	Town
 amenity/love_hotel	amenity/love_hotel	place	19	95	26	maki-heart	Stundenhotel	Love Hotel
-highway/steps/conveying	highway/steps/conveying	place	19	11	0	maki-entrance	Rolltreppe	Escalator
-landuse/industrial/scrap_yard	landuse/industrial/scrap_yard	place	18	89	33	temaki-junk_car	Schrottplatz	Scrap Yard
 playground/water	playground/water	place	18	22	6	temaki-water	Wasserspielgerät (nicht spezifiziert)	Play Water Device (unspecified)
 polling_station	polling_station	place	18	28	0	fas-vote-yea	zeitweiliges Wahllokal	Temporary Polling Place
 seamark/buoy_lateral/red	seamark/buoy_lateral/red	place	18	6	0	temaki-buoy	Rote Boje	Red Buoy
@@ -1316,27 +1223,22 @@ railway/miniature	railway/miniature	place	17	88	6	temaki-railway_track_mini	Mini
 shop/erotic/lgbtq	shop/erotic/lgbtq	place	17	94	100	maki-shop	LGBTQ+ Erotikgeschäft	LGBTQ+ Erotic Store
 animal/horse_walker	animal/horse_walker	place	16	25	0	temaki-amusement_park	Führanlage	Horse Walker
 attraction/dark_ride	attraction/dark_ride	place	16	100	6	maki-rail-metro	Geisterbahn	Dark Ride
-highway/bridleway	highway/bridleway	place	16	6	0	maki-horse-riding	Reitweg	Bridle Path
 man_made/clarifier	man_made/clarifier	place	16	6	0	temaki-waste	Absetzbecken	Wastewater Clarifier
-place/village	place/village	place	16	100	0	maki-village	Dorf	Village
 piste/ice_skate	piste/ice_skate	place	15	47	7	fas-skating	Eislaufbahn	Ice Skating Trail
 playground/swing	playground/swing	place	15	20	13	temaki-swing	Schaukel	Swing
 public_transport/stop_position_trolleybus	public_transport/stop_position_trolleybus	place	15	100	0	temaki-trolleybus	Oberleitungsbus-Halteplatz	Trolleybus Stopping Location
 barrier/bollard_line	barrier/bollard_line	place	14	7	0	temaki-bollard_row	Pollerreihe	Bollard Row
 leisure/pitch/cricket	leisure/pitch/cricket	place	14	29	0	maki-cricket	Cricket-Spielfeld	Cricket Field
-place/plot	place/plot	place	14	57	7	maki-triangle-stroked	Grundstück	Plot
 shop/military_surplus	shop/military_surplus	place	14	93	64	temaki-military	Militärkleidungsabverkauf	Military Surplus Store
 amenity/payment_centre	amenity/payment_centre	place	13	31	15	temaki-money_hand	Zahlstelle	Payment Center
 attraction/pirate_ship	attraction/pirate_ship	place	13	46	0	maki-danger	Piratenschiff	Pirate Ship Ride
 craft/dressmaker	craft/dressmaker	place	13	100	77	temaki-dress	Damenschneiderei	Dressmaker
-highway/path/boardwalk	highway/path/boardwalk	place	13	23	0	temaki-pedestrian	Bohlenweg	Boardwalk
 leisure/pitch/funnel_ball	leisure/pitch/funnel_ball	place	13	0	0	maki-pitch	Funnelballfeld	Funnel Ball Court
 playground/structure	playground/structure	place	13	15	0	temaki-play_structure	Spielgebäude	Play Structure
 craft/electronics_repair	craft/electronics_repair	place	12	100	42	fas-screwdriver	Elektronik-Reparaturdienst	Electronics Repair Shop
 leisure/pitch/softball	leisure/pitch/softball	place	12	33	0	maki-baseball	Softballfeld	Softball Field
 amenity/motorcycle_rental	amenity/motorcycle_rental	place	11	100	45	temaki-motorcycle_rental	Motorradverleih	Motorcycle Rental
 indoor/elevator	indoor/elevator	place	11	0	0	temaki-elevator	Innenliegender Aufzugschacht	Indoor Elevator Shaft
-landuse/greenfield	landuse/greenfield	place	11	18	0	temaki-bulldozer	Bauland	Greenfield
 natural/hot_spring	natural/hot_spring	place	11	73	9	maki-hot-spring	Thermalquelle	Hot Spring
 playground/bridge	playground/bridge	place	11	0	0	maki-playground	Spielbrücke	Play Bridge
 seamark/offshore_platform	seamark/offshore_platform	place	11	73	0	maki-harbor	Offshore-Plattform	Offshore Platform
@@ -1345,13 +1247,16 @@ natural/glacier	natural/glacier	place	10	30	0	temaki-snow	Gletscher	Glacier
 power/plant/source/solar	power/plant/source/solar	place	10	30	10	fas-solar-panel	Solaranlage	Solar Power Plant
 advertising/column	advertising/column	place	9	11	0	roentgen-advertising_column	Litfaßsäule	Advertising Column
 amenity/vending_machine/electronics	amenity/vending_machine/electronics	place	9	11	33	temaki-vending_machine	Elektro-Zubehör-Automat	Electronics Vending Machine
+highway/path/crossing/unmarked	highway/path/crossing	place	5	20	0	temaki-pedestrian	Rad- und Gehwegquerung ohne Straßenmarkierung	Unmarked Cycle & Foot Crossing
+highway/path/crossing/uncontrolled	highway/path/crossing	place	2	0	0	temaki-pedestrian	Rad- und Gehwegquerung mit Straßenmarkierung	Marked Cycle & Foot Crossing
+highway/path/crossing/marked	highway/path/crossing	place	1	0	0	temaki-pedestrian_crosswalk	Rad- und Gehwegquerung mit Straßenmarkierung	Marked Cycle & Foot Crossing
+highway/path/crossing/traffic_signals	highway/path/crossing	place	1	0	0	temaki-railway_signals	Rad- und Gehwegquerung mit Ampelregelung	Cycle & Foot Crossing With Pedestrian Signals
 natural/arch	natural/arch	place	9	44	0	temaki-natural_arch	Natursteinbogen	Natural Arch
 playground/balancebeam	playground/balancebeam	place	9	22	0	temaki-balance_beam	Balanzierbalken	Play Balance Beam
 shop/brewing_supplies	shop/brewing_supplies	place	9	100	33	temaki-storage_fermenter	Brauzubehörgeschäft	Brewing Supply Store
 craft/chimney_sweeper	craft/chimney_sweeper	place	8	88	25	temaki-chimney	Schornsteinfeger	Chimney Sweeper
 man_made/geoglyph	man_made/geoglyph	place	8	63	0		Geoglyphe	Geoglyph
 piste/sleigh	piste/sleigh	place	8	13	0	fas-sleigh	Piste für Zug- oder Motorschlitten	Sleigh Trail
-power/minor_line	power/minor_line	place	8	0	0	iD-power-line	Mittel-/Niederspannungsleitung	Minor Power Line
 roller_coaster/station	roller_coaster/station	place	8	75	0	temaki-roller_coaster	Ein- und Ausstieg	Roller Coaster Station
 boundary/hazard	boundary/hazard	place	7	71	0	fas-triangle-exclamation	Gefahrenbereich	Hazardous Area
 leisure/pitch/rugby_league	leisure/pitch/rugby_league	place	7	43	0	maki-american-football	Rugby-League-Feld	Rugby League Field
@@ -1360,73 +1265,49 @@ playground/teenshelter	playground/teenshelter	place	7	0	0	maki-shelter	Unterstan
 power/plant	power/plant	place	7	71	0	maki-industry	Kraftwerksgelände	Power Station Grounds
 highway/toll_gantry	highway/toll_gantry	place	6	100	0	temaki-toll_gantry	Mautbrücke	Open Road Toll
 leisure/pitch/four_square	leisure/pitch/four_square	place	6	0	0	fas-border-all	Four Square-Spielfeld	Four Square Court
-railway/funicular	railway/funicular	place	6	50	50	temaki-railway_cable_track	Standseilbahngleis	Funicular Track
 seamark/buoy_lateral	seamark/buoy_lateral	place	6	0	0	temaki-buoy	Seitliche Tonne	Channel Buoy
 seamark/buoy_lateral/green	seamark/buoy_lateral/green	place	6	50	0	temaki-buoy	Grüne Boje	Green Buoy
 shop/money_lender	shop/money_lender	place	6	100	67	temaki-money_hand	Geldverleih	Money Lender
 craft/parquet_layer	craft/parquet_layer	place	5	100	0	temaki-brick_trowel	Parkettleger	Parquet Layer
 craft/sailmaker	craft/sailmaker	place	5	100	20	temaki-sail	Segelmacher	Sailmaker
 golf/rough	golf/rough	place	5	0	0	maki-golf	Rough	Rough
-highway/footway/traffic_island	highway/footway/traffic_island	place	5	20	0	temaki-pedestrian	Verkehrsinsel	Refuge Island
 leisure/pitch/biathlon	leisure/pitch/biathlon	place	5	60	0	fas-crosshairs	Biathlon Schießstand	Biathlon Range
 leisure/pitch/netball	leisure/pitch/netball	place	5	0	0	maki-volleyball	Netballfeld	Netball Court
 natural/strait	natural/strait	place	5	100	0	iD-waterway-river	Meerenge	Strait
-place/city	place/city	place	5	100	0	maki-city	Großstadt	City
-railway/subway	railway/subway	place	5	60	0	temaki-subway	Untergrundbahngleis	Subway Track
 shop/psychic	shop/psychic	place	5	100	0	temaki-psychic	Astrologiker	Psychic
 shop/water	shop/water	place	5	80	80	temaki-water_bottle	Trinkwasserladen	Drinking Water Shop
 waterway/fish_pass	waterway/fish_pass	place	5	0	0	temaki-fish_ladder	Fischtreppe	Fish Pass
 amenity/karaoke_box	amenity/karaoke_box	place	4	100	25	maki-karaoke	Karaoke-Box	Karaoke Box
+power/cable/underground	power/cable/underground	place	3	0	0	temaki-cable	Unterirdische Stromleitung, Erdkabel	Underground Power Cable
+power/cable	power/cable/underground	place	1	0	0	temaki-cable	Unterirdische Stromleitung	Power Cable
 power/generator/source/nuclear	power/generator/source/nuclear	place	4	75	0	temaki-radiation	Atomreaktor	Nuclear Reactor
-railway/rail/highspeed	railway/rail/highspeed	place	4	25	0	temaki-train_bullet	Hochgeschwindigkeitseisenbahngleis	High-Speed Train Track
-type/route/aerialway	type/route/aerialway	place	4	100	50	temaki-gondola_lift	Seilbahnroute	Aerial Route
-type/route/ferry	type/route/ferry	place	4	100	25	temaki-ferry	Fährstrecke	Ferry Route
 amenity/vending_machine/feminine_hygiene	amenity/vending_machine/feminine_hygiene	place	3	0	0	temaki-vending_venus	Frauenhygiene-Automat	Feminine Hygiene Vending Machine
 attraction/bungee_jumping	attraction/bungee_jumping	place	3	67	0	roentgen-person_bungee_jumping	Bungee Jumping	Bungee Jumping
 landuse/military/base/navy	landuse/military/base/navy	place	3	100	0	temaki-anchor_medal	Marinestützpunkt	Naval Base
-landuse/residential/apartments	landuse/residential/apartments	place	3	67	0	maki-residential-community	Wohnblockanlage	Apartment Complex
 natural/geyser	natural/geyser	place	3	100	67	temaki-geyser_from_ground	Geysir	Geyser
-place/city_block	place/city_block	place	3	100	33	maki-triangle-stroked	Häuserblock	City Block
 playground/sledding	playground/sledding	place	3	100	0	temaki-sledding	Schlittenhügel	Play Sledding Hill
 police/checkpoint	police/checkpoint	place	3	67	0	temaki-military_checkpoint	Polizeikontrolle	Police Checkpoint
-power/cable/underground	power/cable/underground	place	3	0	0	temaki-cable	Unterirdische Stromleitung, Erdkabel	Underground Power Cable
 public_transport/stop_position_aerialway	public_transport/stop_position_aerialway	place	3	67	0	temaki-gondola_lift	Lift-/Seilbahn-Halteplatz	Aerialway Stopping Location
 tourism/zoo/safari	tourism/zoo/safari	place	3	100	67	temaki-zoo	Safaripark	Safari Park
-type/route/pipeline	type/route/pipeline	place	3	33	0	iD-pipeline-line	Pipelinenetz	Pipeline Route
 aerialway/mixed_lift	aerialway/mixed_lift	place	2	100	0	maki-aerialway	Kombiseilbahn	Mixed Lift
 golf/cartpath	golf/cartpath	place	2	0	0	temaki-golf_cart	Golfwagenweg	Golf Cartpath
-highway/motorway_link	highway/motorway_link	place	2	0	0	iD-highway-motorway-link	Autobahnauffahrt, Autobahnabfahrt	Motorway Link
-landuse/residential/trailer_park	landuse/residential/trailer_park	place	2	100	0	temaki-manufactured_home	Wohnwagensiedlung	Mobile Home Park
 leisure/pitch/gaga	leisure/pitch/gaga	place	2	0	0	maki-pitch	Gagaballfeld	Gaga Pit
 leisure/pitch/horseshoes	leisure/pitch/horseshoes	place	2	50	0	temaki-horseshoes	Hufeisenwurfplatz	Horseshoes Pit
-place/quarter	place/quarter	place	2	100	0	maki-triangle-stroked	Gegend / Quartier	Sub-Borough / Quarter
 playground/pump	playground/pump	place	2	0	0	temaki-well_pump_manual	Spielplatzwasserpumpe	Play Water Pump
-railway/monorail/hanging	railway/monorail/hanging	place	2	100	0	temaki-hanging_rail	Hängende Einschienenbahn	Hanging Monorail Track
 seamark/beacon_isolated_danger	seamark/beacon_isolated_danger	place	2	0	0		Gefahrenleuchtfeuer	Danger Beacon
 amenity/taxi/cycle_rickshaw	amenity/taxi/cycle_rickshaw	place	1	0	0	roentgen-bus_stop_sign	Fahrradrikscha-Stand	Cycle Rickshaw Stand
 amenity/veterinary_pharmacy	amenity/veterinary_pharmacy	place	1	100	0	temaki-veterinary_care	Tierapotheke	Veterinary Pharmacy
 craft/rigger	craft/rigger	place	1	100	0	temaki-rigging	Takler	Rigger
-highway/bus_guideway	highway/bus_guideway	place	1	0	0	temaki-bus_guided	Spurbusstraße	Bus Guideway
-highway/elevator_line	highway/elevator_line	place	1	0	0	temaki-elevator	Schrägaufzug	Inclined Elevator
-highway/footway/access_aisle	highway/footway/access_aisle	place	1	0	0	temaki-striped_zone	Markierter Zugangsstreifen	Access Aisle
-highway/road	highway/road	place	1	100	0	iD-other-line	Straße mit unbekannter Klassifizierung	Unknown Road
-indoor/wall	indoor/wall	place	1	0	0	temaki-wall	Innenwand	Indoor Wall
-landuse/industrial/slaughterhouse	landuse/industrial/slaughterhouse	place	1	100	100	maki-slaughterhouse	Schlachthof	Slaughterhouse
 leisure/pitch/australian_football	leisure/pitch/australian_football	place	1	0	0	maki-american-football	Australian-Football-Feld	Australian Football Field
 man_made/footwear_decontamination-AU-NZ	man_made/footwear_decontamination-AU-NZ	place	1	100	0	temaki-footwear_decontamination	Schuhdekontaminationsstation	Footwear Decontamination Station
 office/adoption_agency	office/adoption_agency	place	1	100	0	fas-hands-holding-child	Adoptionsagentur	Adoption Agency
 playground/climbingframe	playground/climbingframe	place	1	100	0	temaki-climbing_frame	Klettergerüst	Play Climbing Frame
 playground/cushion	playground/cushion	place	1	0	0	temaki-cushion	Hüpfkissen	Bouncy Cushion
 playground/map	playground/map	place	1	100	0	pinhead-africa	Landkarte als Spielplatzmarkierung	Painted Playground Map
-power/line	power/line	place	1	0	0	temaki-power_tower	Hochspannungsleitung	Power Line
 power/plant/source/gas	power/plant/source/gas	place	1	100	0	temaki-gas	Gaskraftwerk	Gas-Fired Power Plant
 power/plant/source/waste	power/plant/source/waste	place	1	100	0	fas-dumpster-fire	Müllverbrennungsanlage	Waste Incineration Power Plant
 power/switchgear	power/switchgear	place	1	100	0	temaki-power_switch	Schaltanlage	Switchgear
 traffic_sign/maxspeed	traffic_sign/maxspeed	place	1	0	0	fas-directions	Höchstgeschwindigkeits-Schild	Speed Limit Sign
-type/restriction	type/restriction	place	1	0	0	iD-restriction	Sonstige Abbiegevorschrift	Restriction
-type/restriction/only_straight_on	type/restriction/only_straight_on	place	1	0	0	iD-restriction-only-straight-on	Nur geradeaus	Straight Ahead Only
-type/route/climbing	type/route/climbing	place	1	100	0	temaki-climbing	Kletterroute	Climbing Route
-type/route/monorail	type/route/monorail	place	1	100	0	temaki-monorail	Einschienenbahn-Linie	Monorail Route
 natural/tree	natural/tree	near	2205805	0	0	roentgen-tree	Baum	Tree
 natural/tree/broadleaved/deciduous	natural/tree	near	1235780	0	0	maki-park	Laubbaum (blattabwerfend)	Broadleaved Tree (deciduous)
 natural/tree/broadleaved	natural/tree	near	754632	0	0	maki-park	Laubbaum	Broadleaved Tree
@@ -1434,90 +1315,209 @@ natural/tree/needleleaved/evergreen	natural/tree	near	27284	1	0	roentgen-needlel
 natural/tree/needleleaved	natural/tree	near	16118	1	0	roentgen-needleleaved_tree	Nadelbaum	Needleleaved Tree
 natural/tree/broadleaved/evergreen	natural/tree	near	4230	0	0	maki-park	Laubbaum (immergrün)	Broadleaved Tree (evergreen)
 natural/tree/needleleaved/deciduous	natural/tree	near	2045	1	0	roentgen-needleleaved_tree	Nadelbaum (blattabwerfend)	Needleleaved Tree (deciduous)
-natural/tree_row	natural/tree_row	near	375100	0	0	temaki-tree_row	Baumreihe	Tree Row
 natural/tree_stump	natural/tree_stump	near	3228	2	0	temaki-tree_stump	Baumstumpf	Tree Stump
 amenity	amenity	out	656795	8	2		Einrichtung	Amenity
+natural/tree_row	natural/tree_row	out	375100	0	0	temaki-tree_row	Baumreihe	Tree Row
+building	building	out	142277	13	0	maki-home	Gebäude	Building
+barrier/kerb	barrier/kerb	out	16588	0	0	temaki-kerb-unspecified	Bordstein	Curb
 highway	highway	out	95027	87	0		Straßen/Wege...	Highway Feature
 aeroway	aeroway	out	62183	1	0	maki-airport	Flugverkehr ...	Aeroway Feature
 railway	railway	out	51343	25	0	temaki-rail_profile	Eisenbahnen...	Railway Feature
-amenity/kindergarten	amenity/kindergarten	out	42326	89	13	fas-children	Kindergartengelände	Preschool / Kindergarten Grounds
+natural/scrub	natural/scrub	out	40167	1	0	temaki-shrub	Buschland	Scrub
+highway/secondary	highway/secondary	out	35642	73	0	iD-highway-secondary	Landesstraße	Secondary Road
+natural/bare_rock	natural/bare_rock	out	29939	3	0	temaki-boulder3	Felsgestein	Bare Rock
+highway/primary	highway/primary	out	27371	61	0	iD-highway-primary	Hauptverbindungsstraße	Primary Road
 power	power	out	25160	1	0	temaki-power	Stromleitungen...	Power Feature
 disused/shop	disused/shop	out	23975	15	6	fas-store-alt-slash	geschlossener Laden	Disused Shop
 man_made	man_made	out	22378	5	0	temaki-storage_tank	Künstliches...	Man-Made Feature
+natural/heath	natural/heath	out	22193	2	0	temaki-shrub_low	Heidelandschaft	Heath
+man_made/pipeline	man_made/pipeline	out	11870	5	0	iD-pipeline-line	Pipeline	Pipeline
+man_made/pipeline/underground	man_made/pipeline	out	9901	16	0	iD-pipeline-line	Unterirdische Pipeline	Underground Pipeline
 emergency	emergency	out	21681	31	0		Notfalleinrichtung	Emergency Feature
 disused/amenity	disused/amenity	out	19018	25	8		nicht benutzte Einrichtung	Disused Amenity
+highway/tertiary	highway/tertiary	out	17477	82	0	iD-highway-tertiary	Verbindungsstraße	Tertiary Road
+highway/track	highway/track	out	16014	18	0	fas-truck-monster	Feld-/Waldweg	Track / Land-Access Road
+natural/water/river	natural/water/river	out	15798	2	0	iD-waterway-river	Flussfläche	River Area
 tourism	tourism	out	14255	90	5	maki-attraction	Tourismus...	Tourism Feature
-public_transport/platform	public_transport/platform	out	13853	91	0	temaki-board_transit	Haltestelle (Wartebereich)	Transit Platform
+natural/wood	natural/wood	out	13880	4	0	maki-park-alt1	Wald ohne forstwirtschaftliche Nutzung	Natural Wood
 landuse	landuse	out	13426	5	0		Flächennutzung...	Land Use Feature
-barrier/entrance	barrier/entrance	out	12167	1	0	maki-entrance-alt1	Durchgang	Entrance
+highway/path	highway/path	out	12999	27	0	iD-other-line	Pfad	Path
+natural/grassland	natural/grassland	out	12946	8	0	temaki-grass	Grasland	Grassland
+natural/sand	natural/sand	out	11794	2	0		Sand	Sand
+landuse/farmland	landuse/farmland	out	10095	0	0	fas-tractor	Ackerfläche	Farmland
+highway/motorway_junction	highway/motorway_junction	out	9993	87	0	temaki-junction	Autobahnausfahrt	Motorway Exit
+highway/residential	highway/residential	out	9183	98	0	iD-highway-residential	Ortsstraße	Residential Road
 natural	natural	out	9116	14	0	maki-natural	Natürliches...	Natural Feature
-leisure/pitch/athletics	leisure/pitch/athletics	out	3546	6	0	maki-pitch	Leichtathletikanlage	Track & Field Pitch
-leisure/track/athletics	leisure/track/athletics	out	2934	4	0	fas-running	Leichtathletik-Laufbahn	Track & Field Runway
-leisure/track/athletics/running	leisure/track/athletics	out	594	2	0	fas-running	Laufbahn	Running Track
-amenity/recycling	amenity/recycling	out	5471	5	1	maki-recycling	Recycling	Recycling
+boundary/administrative	boundary/administrative	out	8348	3	0		Administrative Grenze	Administrative Boundary
+landuse/forest	landuse/forest	out	6887	3	0	maki-park-alt1	Bewirtschafteter Wald	Managed Forest
+highway/footway	highway/footway	out	6176	15	0	temaki-pedestrian	Fußweg	Foot Path
 office/yes	office/yes	out	5245	91	9	maki-suitcase	Büro (nicht spezifizierter Typ)	Office (Unspecified Type)
+landuse/grass	landuse/grass	out	5144	14	1	temaki-lawn	Gras	Grass
+highway/service/driveway	highway/service/driveway	out	5038	9	0	iD-highway-service	Grundstücks-Zufahrt	Driveway
+landuse/meadow	landuse/meadow	out	4460	7	0	maki-garden	Wiese / Weide	Meadow
 boundary	boundary	out	3978	67	0		Grenze	Boundary
-amenity/school	amenity/school	out	3914	89	1	maki-school	Schulgelände	School Grounds
-public_transport/platform_point	public_transport/platform_point	out	3869	89	0	temaki-sign_and_bench	Haltestelle (Wartebereich)	Transit Stop / Platform
+highway/unclassified	highway/unclassified	out	3854	74	0	iD-highway-unclassified	Nebenstraße	Minor / Unclassified Road
+landuse/religious	landuse/religious	out	3811	10	0	maki-place-of-worship	Gelände mit religiöser Nutzung	Religious Area
 disused/railway	disused/railway	out	3687	37	0	temaki-rail_profile	Stillgelegte Eisenbahnstrecken...	Disused Railway Feature
+natural/water/canal	natural/water/canal	out	3428	5	0	iD-waterway-canal	Kanalfläche	Canal Area
 barrier/yes	barrier/yes	out	3302	1	0	maki-roadblock	Barriere (Unbestimmter Typ)	Barrier (Unspecified Type)
 pipeline	pipeline	out	2617	4	0	iD-pipeline-line	Pipeline Objekt	Pipeline Feature
 leisure	leisure	out	2519	38	9	maki-pitch	Freizeit...	Leisure Feature
 seamark	seamark	out	2410	12	1	maki-harbor	Schifffahrtszeichen	Seamark
-railway/platform	railway/platform	out	2158	59	0	temaki-board_train	Bahnsteig (Wartebereich)	Train Platform
+natural/water/stream	natural/water/stream	out	2352	1	0	iD-waterway-stream	Bachfläche	Stream Area
+type/site	type/site	out	2340	83	6	iD-relation	Standort	Site
+highway/trunk	highway/trunk	out	2305	14	0	iD-highway-trunk	Schnellstraße	Trunk Road
+landuse/military	landuse/military	out	801	61	0	temaki-military	Militärgelände	Military Area
 shop/yes	shop/yes	out	2022	87	22	maki-shop	Geschäft (nicht spezifizierter Typ)	Shop (Unspecified Type)
-amenity/college	amenity/college	out	1893	97	7	maki-college	Hochschulgelände	College Grounds
+highway/service/emergency_access	highway/service/emergency_access	out	2014	7	0	iD-highway-service	Zufahrtsstraße für Rettungskräfte	Emergency Access
+railway/rail	railway/rail	out	1917	46	0	temaki-railway_track	Normalspurbahngleis	Train Track
 waterway	waterway	out	1831	27	1		Wasserstraßen...	Waterway Feature
-highway/traffic_sign	highway/traffic_sign	out	1079	0	0	fas-directions	Verkehrszeichen	Traffic Sign
+building_part	building_part	out	1572	6	1	roentgen-building_part	Gebäudeteil	Building Part
+barrier/retaining_wall	barrier/retaining_wall	out	1414	9	0	temaki-wall	Stützmauer	Retaining Wall
+indoor/room	indoor/room	out	1362	15	6	temaki-room	Zimmer	Room
+area	area	out	1353	21	0		Fläche	Area
+highway/cycleway	highway/cycleway	out	1256	44	0	fas-biking	Radweg	Cycle Path
+type/public_transport/stop_area_group	type/public_transport/stop_area_group	out	1256	98	0	iD-relation	Haltestellenrelation	Transit Stop Area Group
+type/route	type/route	out	1198	97	0	iD-route	Route	Route
+highway/service/parking_aisle	highway/service/parking_aisle	out	1131	4	0	iD-highway-service	Parkplatz-Nebenfahrgasse	Parking Aisle
+highway/motorway	highway/motorway	out	1123	0	0	iD-highway-motorway	Autobahn	Motorway
+railway/preserved	railway/preserved	out	977	52	1	temaki-train_steam	Museumsbahn	Heritage Railway Track
 indoor	indoor	out	941	18	5	temaki-room	Objekt im Gebäude	Indoor Feature
-public_transport/stop_position	public_transport/stop_position	out	895	82	0	temaki-transit	Halteplatz	Transit Stopping Location
+type/route/bus	type/route/bus	out	926	100	6	temaki-bus	Buslinie	Bus Route
+landuse/residential	landuse/residential	out	876	5	0	maki-residential-community	Wohngebiet	Residential Area
+type/route/piste	type/route/piste	out	858	96	0	fas-skiing	Wintersportroute	Piste / Ski Route
+highway/raceway	highway/raceway	out	857	35	0	temaki-speedway_oval	Motorsport-Rennbahn	Motorsport Racetrack
+highway/pedestrian_line	highway/pedestrian_line	out	852	91	0	temaki-pedestrian	Fußgängerstraße	Pedestrian Street
 telecom	telecom	out	849	2	0	temaki-cable	Telekommunikationsfirma	Telecom Feature
+landuse/vineyard	landuse/vineyard	out	835	3	0	temaki-grapes	Weinberg	Vineyard
+highway/steps	highway/steps	out	820	9	0	iD-highway-steps	Treppe	Steps
 aerialway	aerialway	out	806	16	0		Seilbahnen ...	Aerialway Feature
-man_made/courtyard	man_made/courtyard	out	707	11	0	maki-square-stroked	Innenhof	Courtyard
+natural/coastline	natural/coastline	out	787	2	0	temaki-beach	Küstenlinie	Coastline
+type/site/climbing/crag	type/site/climbing/crag	out	748	100	0	temaki-climbing	Kletterfelsen	Climbing Crag
+natural/scree	natural/scree	out	703	4	0		Hangschutt, Schutt	Scree
+landuse/railway	landuse/railway	out	663	35	1	temaki-train	Bahngelände	Railway Corridor
+landuse/farmyard	landuse/farmyard	out	661	66	3	maki-farm	Landwirtschaftlicher Betrieb	Farmyard
+waterway/stream	waterway/stream	out	637	72	0	iD-waterway-stream	Bach	Stream
+highway/raceway/motocross	highway/raceway/motocross	out	614	11	0	fas-motorcycle	Motocross-Rennbahn	Motocross Racetrack
+waterway/canal	waterway/canal	out	588	92	0	iD-waterway-canal	Kanal	Canal
 landuse/basin	landuse/basin	out	565	2	0	maki-water	Rückhaltebecken	Basin
-railway/halt	railway/halt	out	535	98	0	temaki-rail_flag	Eisenbahn-Station	Train Station (Halt / Request)
+waterway/ditch	waterway/ditch	out	546	68	0	iD-waterway-ditch	Wassergraben	Ditch
+highway/living_street	highway/living_street	out	538	87	0	iD-highway-living-street	Verkehrsberuhigter Bereich	Living Street
 man_made/yes	man_made/yes	out	525	14	0	temaki-storage_tank	Künstliche Anlage (unspezifischer Typ)	Man-Made Feature (Unspecified Type)
+landuse/industrial	landuse/industrial	out	503	49	2	maki-industry	Industriegebiet	Industrial Area
+highway/corridor	highway/corridor	out	496	0	0	temaki-pedestrian_walled	Gang im Innenraum	Indoor Corridor
+highway/primary_link	highway/primary_link	out	478	16	0	iD-highway-primary-link	Hauptverbindungsstraßenanschluss	Primary Link
 attraction	attraction	out	454	61	3	maki-star	Attraktion	Attraction
-office/travel_agent	office/travel_agent	out	436	97	45	maki-suitcase	Reisebüro	Travel Agency
-office/physician	office/physician	out	352	91	26	maki-suitcase	Arztpraxis	Physician
+barrier/jersey_barrier	barrier/jersey_barrier	out	449	0	0	roentgen-barrier_jersey	Jersey-Barriere	Jersey Barrier
+landuse/orchard	landuse/orchard	out	421	40	1	maki-park	Obstplantage	Orchard
+natural/shingle	natural/shingle	out	420	3	0		Geröll	Shingle
+highway/trunk_link	highway/trunk_link	out	367	3	0	iD-highway-trunk-link	Schnellstraßenanschluss	Trunk Link
 demolished/building	demolished/building	out	344	17	3	fas-house-damage	kürzlich abgerissenes Gebäude	Recently Demolished Building
-shop/boutique	shop/boutique	out	323	98	48	maki-shop	Boutique	Boutique
+landuse/greenhouse_horticulture	landuse/greenhouse_horticulture	out	342	5	1	roentgen-building_with_plant	Gewächshäuser	Greenhouse Horticulture
+type/route_master	type/route_master	out	322	100	0	iD-route-master	Hauptroute	Route Master
 building_point	building_point	out	317	38	2	maki-home	Gebäude	Building
-barrier/planter	barrier/planter	out	293	0	0	maki-garden	Pflanzkübel (Hindernis)	Planter (Barrier)
+area/highway	area/highway	out	303	34	1		Straßenfläche	Road Area
+waterway/river	waterway/river	out	285	95	1	iD-waterway-river	Fluss	River
 healthcare/yes	healthcare/yes	out	282	90	15	maki-hospital	Gesundheitseinrichtung (unbestimmter Typ)	Healthcare Facility (Unspecified Type)
-natural/wood_point	natural/wood_point	out	243	82	0	maki-park-alt1	Wald ohne forstwirtschaftliche Nutzung	Natural Wood
+highway/service/alley	highway/service/alley	out	278	37	0	iD-highway-service	Seitengasse	Alley
+highway/pedestrian_area	highway/pedestrian_area	out	262	46	1	temaki-pedestrian	Fußgängerzone	Pedestrian Area
+highway/raceway/karting	highway/raceway/karting	out	255	20	1	temaki-speedway_8	Kartsport-Rennbahn	Karting Racetrack
+highway/secondary_link	highway/secondary_link	out	251	22	0	iD-highway-secondary-link	Landesstraßenanschluss	Secondary Link
+landuse/commercial	landuse/commercial	out	248	49	7	maki-suitcase	Gewerbegebiet	Commercial Area
+indoor/corridor	indoor/corridor	out	247	3	0	temaki-pedestrian	Korridor im Gebäude	Indoor Corridor
 traffic_calming/yes	traffic_calming/yes	out	227	0	0	temaki-diamond	Verkehrsberuhigung (unbestimmter Typ)	Traffic Calming (Unspecified Type)
-amenity/university	amenity/university	out	203	96	4	maki-college	Universitätsgelände	University Grounds
+natural/fell	natural/fell	out	220	2	0		Alpine Tundra	Fell
+railway/narrow_gauge	railway/narrow_gauge	out	219	62	0	temaki-railway_track_narrow	Schmalspurbahngleis	Narrow Gauge Track
+highway/ladder	highway/ladder	out	200	0	1	temaki-crossing_markings-ladder	Leiter	Ladder
+barrier/fence/railing	barrier/fence/railing	out	197	0	0	temaki-railing	Geländer	Railing
 piste/piste	piste/piste	out	197	32	0	fas-skiing	Schneesportstrecke / Piste (nicht spezifizierter Typ)	Snowsports Trail / Piste (Unspecified Type)
-amenity/driving_school	amenity/driving_school	out	195	97	32	temaki-car_pool	Fahrschule	Driving School
-highway/service_area	highway/service_area	out	193	9	0	iD-highway-service	Betriebs-/Rangierfläche	Paved Service Area
 landuse/reservoir	landuse/reservoir	out	182	4	0	maki-water	Speicherbecken	Reservoir
-amenity/coworking_space	amenity/coworking_space	out	146	91	29	fas-users	Coworking-Büro	Coworking Space
-amenity/music_school	amenity/music_school	out	111	97	14	fas-music	Musikschule	Music School
-public_transport/station	public_transport/station	out	104	72	0	temaki-transit	Station	Transit Station
-office/lawyer/notary	office/lawyer/notary	out	103	95	45	maki-suitcase	Notariat	Notary Office
-aerialway/station	aerialway/station	out	84	61	2	temaki-gondola_lift	Lift-/Seilbahn-Station	Aerialway Station
-office/administrative	office/administrative	out	69	93	16	maki-suitcase	Verwaltungsamt	Administrative Office
-amenity/charging_station/charging_station_bicycle_designated	amenity/charging_station/charging_station_bicycle_designated	out	64	17	28	temaki-electronic	Fahrrad-Ladestation	Bicycle Charging Station
+highway/footway/sidewalk	highway/footway/sidewalk	out	181	15	0	temaki-pedestrian	Bürgersteig	Sidewalk
+landuse/construction	landuse/construction	out	180	44	3	temaki-bulldozer	Baustelle	Construction Area
+highway/construction	highway/construction	out	161	49	0	maki-barrier	Straße in Bau	Road Under Construction
+landuse/aquaculture	landuse/aquaculture	out	161	5	0	maki-aquarium	Aquakultur	Aquaculture
+landuse/flowerbed	landuse/flowerbed	out	156	6	0	maki-garden	Blumenbeet	Flowerbed
+landuse/garages	landuse/garages	out	154	1	0	fas-warehouse	Garagenhof	Garage Land Use
+type/route/hiking	type/route/hiking	out	143	100	0	fas-hiking	Wanderweg	Hiking Route
+landuse/plant_nursery	landuse/plant_nursery	out	122	43	14	fas-seedling	Baumschule, Anzucht von Pflanzen	Plant Nursery
+highway/path/informal	highway/path/informal	out	121	23	0	fas-shoe-prints	Trampelpfad	Informal Path
+barrier/guard_rail	barrier/guard_rail	out	120	0	0	temaki-guard_rail	Leitplanke	Guard Rail
+type/destination_sign	type/destination_sign	out	118	1	0	iD-relation	Wegweiser an oder vor Kreuzungen	Destination Sign
+highway/tertiary_link	highway/tertiary_link	out	111	37	0	iD-highway-tertiary-link	Verbindungsstraßenanschluss	Tertiary Link
+waterway/drain	waterway/drain	out	107	23	0	iD-waterway-ditch	Entwässerungsgraben	Drain
+type/site/climbing/area	type/site/climbing/area	out	101	99	1	temaki-climbing	Klettergebiet	Climbing Area
+area/footway	area/footway	out	99	8	2		Fußgängerzone	Footway Area
+landuse/brownfield	landuse/brownfield	out	96	2	1	temaki-bulldozer	Brachfläche (vormals bebaut)	Brownfield
+highway/services	highway/services	out	86	97	23	maki-car	Raststätte mit Tankstelle/Restaurant	Service Area
+railway/tram	railway/tram	out	79	8	0	temaki-tram	Straßenbahngleis	Tram Track
+type/route/foot	type/route/foot	out	79	96	0	temaki-pedestrian	Fußwegroute	Walking Route
+highway/motorway_link-US-CA	highway/motorway_link-US-CA	out	78	1	0	iD-highway-motorway-link	Autobahnauffahrt, Autobahnabfahrt	Motorway Link
+natural/mud	natural/mud	out	76	16	0	fas-water	Schlamm	Mud
+type/route/road	type/route/road	out	74	93	0	iD-highway-unclassified	Straßennetz	Road Route
+place/neighbourhood	place/neighbourhood	out	69	97	0	maki-triangle-stroked	Wohngegend	Neighborhood
+waterway/canal/lock	waterway/canal/lock	out	69	93	9	iD-waterway-canal	Kanalschleuse	Canal Lock
+landuse/education	landuse/education	out	54	61	2	temaki-school	Bildungsbereich	Educational Area
 public_transport/platform/ferry_point	public_transport/platform/ferry_point	out	52	94	0	temaki-ferry	Fährterminal (Wartebereich)	Ferry Stop / Platform
-railway/tram_stop	railway/tram_stop	out	40	100	0	temaki-tram	Straßenbahn-Halteplatz	Tram Stopping Position
-amenity/bus_station	amenity/bus_station	out	34	85	0	temaki-bus	Busbahnhof / Busterminal	Bus Station / Terminal
-shop/hobby	shop/hobby	out	34	97	38	fas-dragon	Bastelgeschäft	Hobby Shop
+waterway/stream_intermittent	waterway/stream_intermittent	out	52	42	0	iD-waterway-stream	Periodischer Bach	Intermittent Stream
+area/highway/traffic_island	area/highway/traffic_island	out	49	0	0		Verkehrsinselfläche	Traffic Island Area
+route/ferry	route/ferry	out	46	87	48	temaki-ferry	Fährstrecke	Ferry Route
+railway/light_rail	railway/light_rail	out	44	16	0	temaki-light_rail	Stadtbahngleis	Light Rail Track
+place/isolated_dwelling	place/isolated_dwelling	out	41	90	0	maki-home	Einzelsiedlung	Isolated Dwelling
+landuse/aquaculture/fish	landuse/aquaculture/fish	out	38	5	0	fas-fish	Fischzucht	Fish Farm / Hatchery
+place/hamlet	place/hamlet	out	38	97	0	maki-triangle-stroked	Weiler	Hamlet
+type/route/bicycle	type/route/bicycle	out	37	46	0	maki-bicycle	Radroute	Bicycle Route
+type/route/railway	type/route/railway	out	37	92	0	temaki-railway_track	Kursbuchstrecke	Railway Route
+landuse/retail	landuse/retail	out	35	51	17	maki-commercial	Einzelhandel	Retail Area
+highway/service/drive-through	highway/service/drive-through	out	34	3	0	iD-highway-service	Drive-Through-Geschäft	Drive-Through
+indoor/area	indoor/area	out	33	33	6	temaki-room	Fläche im Gebäude	Indoor Area
+place/suburb	place/suburb	out	32	100	0	maki-triangle-stroked	Stadtteil / Vorort	Borough / Suburb
+highway/busway	highway/busway	out	30	23	0	temaki-bus	Busstraße	Busway
 public_transport/platform/train_point	public_transport/platform/train_point	out	28	64	0	temaki-train	Bahnsteig (Wartebereich)	Train Stop / Platform
+type/route/train	type/route/train	out	28	100	0	temaki-train	Bahnlinie	Train Route
+landuse/industrial/depot	landuse/industrial/depot	out	21	71	14	roentgen-buses	Depot	Depot
+landuse/industrial/industrial_point	landuse/industrial/depot	out	4	75	0	maki-industry	Industriegebiet	Industrial Area
+type/waterway	type/waterway	out	22	77	0	iD-waterway-stream	Wasserstraße	Waterway
+type/route/mtb	type/route/mtb	out	21	100	5	maki-bicycle	Mountain Biking Route	Mountain Biking Route
+place/town	place/town	out	20	100	0	maki-town	Kleinstadt	Town
+highway/steps/conveying	highway/steps/conveying	out	19	11	0	maki-entrance	Rolltreppe	Escalator
+landuse/industrial/scrap_yard	landuse/industrial/scrap_yard	out	18	89	33	temaki-junk_car	Schrottplatz	Scrap Yard
 embankment	embankment	out	16	6	0		künstliche Böschung	Embankment
+highway/bridleway	highway/bridleway	out	16	6	0	maki-horse-riding	Reitweg	Bridle Path
+place/village	place/village	out	16	100	0	maki-village	Dorf	Village
 barrier/handrail	barrier/handrail	out	14	0	0	temaki-railing	Handlauf	Handrail
+place/plot	place/plot	out	14	57	7	maki-triangle-stroked	Grundstück	Plot
+highway/path/boardwalk	highway/path/boardwalk	out	13	23	0	temaki-pedestrian	Bohlenweg	Boardwalk
 place	place	out	12	92	0		Ort	Place
+landuse/greenfield	landuse/greenfield	out	11	18	0	temaki-bulldozer	Bauland	Greenfield
 disused/aeroway	disused/aeroway	out	9	0	0	maki-airport	Unbenutzte Flugbahn-Feature	Disused Aeroway Feature
-highway/path/crossing/unmarked	highway/path/crossing	out	5	20	0	temaki-pedestrian	Rad- und Gehwegquerung ohne Straßenmarkierung	Unmarked Cycle & Foot Crossing
-highway/path/crossing/uncontrolled	highway/path/crossing	out	2	0	0	temaki-pedestrian	Rad- und Gehwegquerung mit Straßenmarkierung	Marked Cycle & Foot Crossing
-highway/path/crossing/marked	highway/path/crossing	out	1	0	0	temaki-pedestrian_crosswalk	Rad- und Gehwegquerung mit Straßenmarkierung	Marked Cycle & Foot Crossing
-highway/path/crossing/traffic_signals	highway/path/crossing	out	1	0	0	temaki-railway_signals	Rad- und Gehwegquerung mit Ampelregelung	Cycle & Foot Crossing With Pedestrian Signals
 public_transport/platform/subway_point	public_transport/platform/subway_point	out	9	100	0	temaki-subway	U-Bahn-Haltestelle (Wartebereich)	Subway Stop / Platform
+power/minor_line	power/minor_line	out	8	0	0	iD-power-line	Mittel-/Niederspannungsleitung	Minor Power Line
+railway/funicular	railway/funicular	out	6	50	50	temaki-railway_cable_track	Standseilbahngleis	Funicular Track
 building/entrance	building/entrance	out	5	0	0	maki-entrance-alt1	Eingang / Ausgang	Entrance / Exit
-amenity/language_school	amenity/language_school	out	4	100	75	temaki-school	Sprachschule	Language School
-amenity/prep_school	amenity/prep_school	out	4	100	25	temaki-school	Nachhilfeanbieter	Test Prep / Tutoring School
-landuse/industrial/industrial_point	landuse/industrial/industrial_point	out	4	75	0	maki-industry	Industriegebiet	Industrial Area
+highway/footway/traffic_island	highway/footway/traffic_island	out	5	20	0	temaki-pedestrian	Verkehrsinsel	Refuge Island
+place/city	place/city	out	5	100	0	maki-city	Großstadt	City
+railway/subway	railway/subway	out	5	60	0	temaki-subway	Untergrundbahngleis	Subway Track
+railway/rail/highspeed	railway/rail/highspeed	out	4	25	0	temaki-train_bullet	Hochgeschwindigkeitseisenbahngleis	High-Speed Train Track
+type/route/aerialway	type/route/aerialway	out	4	100	50	temaki-gondola_lift	Seilbahnroute	Aerial Route
+type/route/ferry	type/route/ferry	out	4	100	25	temaki-ferry	Fährstrecke	Ferry Route
+landuse/residential/apartments	landuse/residential/apartments	out	3	67	0	maki-residential-community	Wohnblockanlage	Apartment Complex
+place/city_block	place/city_block	out	3	100	33	maki-triangle-stroked	Häuserblock	City Block
 public_transport/platform/light_rail_point	public_transport/platform/light_rail_point	out	3	100	0	temaki-light_rail	Stadtbahn-Haltestelle (Wartebereich)	Light Rail Stop / Platform
+type/route/pipeline	type/route/pipeline	out	3	33	0	iD-pipeline-line	Pipelinenetz	Pipeline Route
 highway/footway/informal	highway/footway/informal	out	2	0	0	fas-shoe-prints	Trampelpfad	Informal Foot Path
+highway/motorway_link	highway/motorway_link	out	2	0	0	iD-highway-motorway-link	Autobahnauffahrt, Autobahnabfahrt	Motorway Link
+landuse/residential/trailer_park	landuse/residential/trailer_park	out	2	100	0	temaki-manufactured_home	Wohnwagensiedlung	Mobile Home Park
+place/quarter	place/quarter	out	2	100	0	maki-triangle-stroked	Gegend / Quartier	Sub-Borough / Quarter
+railway/monorail/hanging	railway/monorail/hanging	out	2	100	0	temaki-hanging_rail	Hängende Einschienenbahn	Hanging Monorail Track
 ford_line	ford_line	out	1	0	0	roentgen-ford	Furt (Gewässerquerung)	Ford
-power/cable	power/cable	out	1	0	0	temaki-cable	Unterirdische Stromleitung	Power Cable
+highway/bus_guideway	highway/bus_guideway	out	1	0	0	temaki-bus_guided	Spurbusstraße	Bus Guideway
+highway/elevator_line	highway/elevator_line	out	1	0	0	temaki-elevator	Schrägaufzug	Inclined Elevator
+highway/footway/access_aisle	highway/footway/access_aisle	out	1	0	0	temaki-striped_zone	Markierter Zugangsstreifen	Access Aisle
+highway/road	highway/road	out	1	100	0	iD-other-line	Straße mit unbekannter Klassifizierung	Unknown Road
+indoor/wall	indoor/wall	out	1	0	0	temaki-wall	Innenwand	Indoor Wall
+landuse/industrial/slaughterhouse	landuse/industrial/slaughterhouse	out	1	100	100	maki-slaughterhouse	Schlachthof	Slaughterhouse
+power/line	power/line	out	1	0	0	temaki-power_tower	Hochspannungsleitung	Power Line
+type/restriction	type/restriction	out	1	0	0	iD-restriction	Sonstige Abbiegevorschrift	Restriction
+type/restriction/only_straight_on	type/restriction/only_straight_on	out	1	0	0	iD-restriction-only-straight-on	Nur geradeaus	Straight Ahead Only
+type/route/climbing	type/route/climbing	out	1	100	0	temaki-climbing	Kletterroute	Climbing Route
+type/route/monorail	type/route/monorail	out	1	100	0	temaki-monorail	Einschienenbahn-Linie	Monorail Route
