@@ -1153,7 +1153,9 @@ WV_SECTION = {'de': {'Sehenswürdigkeiten': 'see', 'Aktivitäten': 'do', 'Ausfl�
               'en': {'See': 'see', 'Do': 'do', 'Eat': 'eat', 'Drink': 'drink', 'Buy': 'buy', 'Sleep': 'sleep', 'Get in': 'go',
                      'Get around': 'go', 'Stay safe': 'health', 'Stay healthy': 'health', 'Cope': 'other', 'Connect': 'other',
                      'Learn': 'other', 'Work': 'other', 'Go next': 'do'}}
-WV_TEMPLATE = re.compile(r'\{\{\s*(vCard|see|do|eat|drink|buy|sleep|go|listing)\s*\|', re.I)
+# (and the German guide's Marker: a place named in its prose, "Die evangelische {{Marker | name = Heilig-Geist-Kirche | …}}
+# mit Friedhof wurde …", its text the line it's on; the user 2026-12-06: Werder's churches were missing)
+WV_TEMPLATE = re.compile(r'\{\{\s*(vCard|see|do|eat|drink|buy|sleep|go|listing|Marker)\s*\|', re.I)
 # a listing with a few words at least ("Griechisches Restaurant."), else with its hours or website: one to go to
 WV_TEXT_MIN = 8
 # (a listing that only points elsewhere: "Hier gibt es bei Wikivoyage mehr über den Dom", "siehe Altstadt", "see Old Town")
@@ -1279,11 +1281,24 @@ def wv_listings(path: str, lang: str, tables: dict) -> list[dict]:
                 kind = (types['rows'][ty]['group'] if ty else None) or (tpl if lang == 'en' and tpl in WV_GROUPS else None) or WV_SECTION[lang].get(sec)
                 if kind not in WV_GROUPS:
                     continue
-                # (the description in the template, else the text after it on its line, as de's often are)
+                # (a Marker in the prose of how to get there or around: no tip)
+                if tpl == 'marker' and kind in ('go', 'other', 'health'):
+                    continue
+                # (the description in the template, else the text after it on its line, as de's often are; a Marker's its
+                # whole line, the marker as its name)
                 after = text[j:text.find('\n', j) if '\n' in text[j:] else len(text)]
-                desc = wiki_plain(kv.get('description') or kv.get('content') or after)
                 name = wiki_plain(kv.get('name', ''))
-                if not name or not (len(desc) >= WV_TEXT_MIN or kv.get('hours') or re.match(r'https?://', kv.get('url', '').strip())):
+                if tpl == 'marker':
+                    ls = text.rfind('\n', 0, m.start()) + 1
+                    le_ = text.find('\n', j)
+                    line = text[ls:m.start()] + name + text[j:le_ if le_ >= 0 else len(text)]
+                    desc = wiki_plain(re.sub(r'^[*#:;\s]+', '', line))
+                else:
+                    desc = wiki_plain(kv.get('description') or kv.get('content') or after)
+                # (a thing to see placed by the guide counts without a text too: its name and place, the guide listed it;
+                # Werder's Dorfkirche Petzow, the user 2026-12-06: "if I click Reisetipps, I want to see all of them")
+                placed = bool(kv.get('lat', '').strip()) and kind in ('see', 'religion', 'nature', 'view')
+                if not name or not (len(desc) >= WV_TEXT_MIN or kv.get('hours') or re.match(r'https?://', kv.get('url', '').strip()) or placed):
                     continue
                 try:
                     la, lo = float(kv.get('lat', '').replace(',', '.')), float(kv.get('long', kv.get('lon', '')).replace(',', '.'))
@@ -1312,12 +1327,12 @@ def wv_listings(path: str, lang: str, tables: dict) -> list[dict]:
 
 
 def wikivoyage(folder: str, cache: str) -> tuple[dict[str, list[dict]], dict]:
-    """Each language's listings (cached in cache/explore-wikivoyage2-<lang>.json.gz, read again when the dump is newer), and the tables."""
+    """Each language's listings (cached in cache/explore-wikivoyage3-<lang>.json.gz, read again when the dump is newer), and the tables."""
     tables = wv_tables(folder)
     out = {}
     for lang in LANGS:
         dump = os.path.join(folder, f'{lang}.xml.bz2')
-        path = os.path.join(cache, f'explore-wikivoyage2-{lang}.json.gz')
+        path = os.path.join(cache, f'explore-wikivoyage3-{lang}.json.gz')
         if os.path.exists(path) and (not os.path.exists(dump) or os.path.getmtime(path) > os.path.getmtime(dump)):
             with gzip.open(path, 'rt', encoding='utf-8') as fh:
                 out[lang] = json.load(fh)
