@@ -157,6 +157,7 @@ leisure/garden	leisure/garden	place	70037	5	0	maki-garden	Garten	Garden
 leisure/swimming_pool	leisure/swimming_pool	place	68813	2	0	fas-swimming-pool	Schwimmbecken	Swimming Pool
 leisure/picnic_table	leisure/picnic_table	place	61302	1	0	maki-picnic-site	Picknicktisch	Picnic Table
 leisure/pitch/soccer	leisure/pitch/soccer	place	61033	15	0	maki-soccer	Fußballplatz	Soccer Field
+leisure/pitch/futsal	leisure/pitch/soccer	place	38	5	0	maki-soccer	Futsalplatz	Futsal Court
 railway/level_crossing	railway/level_crossing	place	59359	1	0	maki-cross	Eisenbahn-Straßen-Kreuzung	Railway-Road Crossing
 historic	historic	place	58997	11	0	temaki-ruins	Historische Stätte	Historic Site
 man_made/embankment	man_made/embankment	place	56392	1	0		Böschung	Embankment
@@ -1225,7 +1226,6 @@ attraction/drop_tower	attraction/drop_tower	place	39	92	0	temaki-tower	Freifallt
 attraction/swing_carousel	attraction/swing_carousel	place	39	69	0	temaki-tower	Kettenkarussell	Swing Carousel
 barrier/spikes	barrier/spikes	place	39	0	0	temaki-spike_strip	Nagelstreifen	Spike Strip
 golf/tee	golf/tee	place	38	0	0	roentgen-golf_tee	Golf-Abschlag	Tee Box
-leisure/pitch/futsal	leisure/pitch/futsal	place	38	5	0	maki-soccer	Futsalplatz	Futsal Court
 leisure/sports_centre/horse_racing	leisure/sports_centre/horse_racing	place	38	87	0	maki-racetrack-horse	Pferderennbahn	Horse Race Course
 office/private_investigator	office/private_investigator	place	38	100	13	fas-user-secret	Privatdetektiv	Private Investigator Office
 man_made/windpump	man_made/windpump	place	37	24	0	temaki-windpump	Windpumpe	Windpump
@@ -1350,14 +1350,13 @@ office/adoption_agency	office/adoption_agency	place	1	100	0	fas-hands-holding-ch
 power/plant/source/gas	power/plant/source/gas	place	1	100	0	temaki-gas	Gaskraftwerk	Gas-Fired Power Plant
 power/plant/source/waste	power/plant/source/waste	place	1	100	0	fas-dumpster-fire	Müllverbrennungsanlage	Waste Incineration Power Plant
 power/switchgear	power/switchgear	place	1	100	0	temaki-power_switch	Schaltanlage	Switchgear
-natural/tree	natural/tree	near	2206194	0	0	roentgen-tree	Baum	Tree
-natural/tree/broadleaved/deciduous	natural/tree	near	1235779	0	0	maki-park	Laubbaum (blattabwerfend)	Broadleaved Tree (deciduous)
-natural/tree/broadleaved	natural/tree	near	754632	0	0	maki-park	Laubbaum	Broadleaved Tree
-natural/tree/needleleaved/evergreen	natural/tree	near	27284	1	0	roentgen-needleleaved_tree	Nadelbaum (immergrün)	Needleleaved Tree (evergreen)
-natural/tree/needleleaved	natural/tree	near	16118	1	0	roentgen-needleleaved_tree	Nadelbaum	Needleleaved Tree
-natural/tree/broadleaved/evergreen	natural/tree	near	4231	0	0	maki-park	Laubbaum (immergrün)	Broadleaved Tree (evergreen)
-natural/tree/needleleaved/deciduous	natural/tree	near	2045	1	0	roentgen-needleleaved_tree	Nadelbaum (blattabwerfend)	Needleleaved Tree (deciduous)
-natural/tree_stump	natural/tree_stump	near	3222	2	0	temaki-tree_stump	Baumstumpf	Tree Stump
+natural/tree	natural/tree	out	2206194	0	0	roentgen-tree	Baum	Tree
+natural/tree/broadleaved/deciduous	natural/tree	out	1235779	0	0	maki-park	Laubbaum (blattabwerfend)	Broadleaved Tree (deciduous)
+natural/tree/broadleaved	natural/tree	out	754632	0	0	maki-park	Laubbaum	Broadleaved Tree
+natural/tree/needleleaved/evergreen	natural/tree	out	27284	1	0	roentgen-needleleaved_tree	Nadelbaum (immergrün)	Needleleaved Tree (evergreen)
+natural/tree/needleleaved	natural/tree	out	16118	1	0	roentgen-needleleaved_tree	Nadelbaum	Needleleaved Tree
+natural/tree/broadleaved/evergreen	natural/tree	out	4231	0	0	maki-park	Laubbaum (immergrün)	Broadleaved Tree (evergreen)
+natural/tree/needleleaved/deciduous	natural/tree	out	2045	1	0	roentgen-needleleaved_tree	Nadelbaum (blattabwerfend)	Needleleaved Tree (deciduous)
 amenity/parking_space	amenity/parking_space	out	543434	0	1	temaki-parking_space	Einzelner Stellplatz	Parking Space
 natural/tree_row	natural/tree_row	out	375155	0	0	temaki-tree_row	Baumreihe	Tree Row
 barrier/kerb	barrier/kerb	out	16589	0	0	temaki-kerb-unspecified	Bordstein	Curb
@@ -1413,6 +1412,7 @@ disused/railway	disused/railway	out	3684	37	0	temaki-rail_profile	Stillgelegte E
 landuse/grass	landuse/grass	out	3666	13	1	temaki-lawn	Gras	Grass
 natural/water/canal	natural/water/canal	out	3425	4	0	iD-waterway-canal	Kanalfläche	Canal Area
 barrier/yes	barrier/yes	out	3309	1	0	maki-roadblock	Barriere (Unbestimmter Typ)	Barrier (Unspecified Type)
+natural/tree_stump	natural/tree_stump	out	3222	2	0	temaki-tree_stump	Baumstumpf	Tree Stump
 barrier/fence	barrier/fence	out	3080	0	0	maki-fence	Zaun	Fence
 pipeline	pipeline	out	2612	4	0	iD-pipeline-line	Pipeline Objekt	Pipeline Feature
 leisure	leisure	out	2525	38	9	maki-pitch	Freizeit...	Leisure Feature
