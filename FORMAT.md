@@ -80,7 +80,13 @@ more.
 - `search/<abc>.json`: `[name, slug, region, country, population]` for each word of each place's names
   starting with `abc` (normalised: lower case, umlauts spelled out, no accents), most populous first.
 - `sitemap/<lang>-<n>.txt`: the pages of language `lang` (`de`, `en`) for sitemap `n`, 10,000 a file, a
-  line each: the slug, a tab, the place's `x`.
+  line each: the slug, the place's `x` and its country, tab-separated (older builds: no country).
+- `overview/` (written by `overview.py`, not `places.py`, whose upload leaves it alone): `meta.json`
+  `{ build, places, split }` and `<prefix>.json` `{ slug: record }`, sharded as `by-slug/` but by its own
+  `split`. A record (absent keys: none): `near` the towns nearby, nearest first (`s` slug, `n`, `en`, `de`
+  names as a place's, `cc`, `d` km); `kinds` `[[preset id, count]]`, the most first, within `km` (Germany,
+  from `pois/`); `trips` the best named day trips within 40 km (`n` name, `k` discover kind, `d` km);
+  `routes` named routes passing within 8 km (`id` OSM relation, `n`, `a` activity, `len` km, `d` km).
 
 ## Routes: `routes/`
 

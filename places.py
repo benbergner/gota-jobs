@@ -40,7 +40,8 @@ KINDS = {'PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLA5', 'PPLC', 'PPLG', 'PPL
 # the more important first where names are equal in population
 RANK = {'PPLC': 0, 'PPLA': 1, 'PPLG': 1, 'PPLA2': 2, 'PPLA3': 3, 'PPLA4': 4, 'PPLA5': 5, 'PPL': 6, 'PPLS': 7, 'PPLL': 7, 'PPLF': 7, 'PPLX': 8}
 # paths the site uses itself
-RESERVED = {'api', 'data', 'assets', 'materials', 'sitemaps', 'weather', 'wetter', 'place', 'index', 'robots', 'favicon'}
+RESERVED = {'api', 'data', 'assets', 'materials', 'sitemaps', 'weather', 'wetter', 'place', 'index', 'robots', 'favicon',
+            'play', 'impressum', 'datenschutz', 'about', 'ueberblick', 'de', 'en', 'icons', 'fonts', 'signs', 'models', 'basis', 'src'}
 # Which pages search engines are asked to index (the record's `x`, the sitemaps): the German pages of
 # every place in these countries, elsewhere (and the English pages) of towns of this many people.
 # A new site gets few pages indexed; it should ask for those people search for first.
@@ -267,10 +268,11 @@ def main():
                 search[key].append([name, p['slug'], region, p['cc'], p['pop']])
     write_dir(os.path.join(out, 'search'), {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')) for k, v in search.items()})
 
-    # sitemaps: per language the pages to index, each line the slug and the languages it is indexed in
+    # sitemaps: per language the pages to index, each line the slug, the languages it is indexed in and its
+    # country (whose language is the overview's at /<slug>, SEO.md 1)
     chunks, sitemaps, listed = {}, {}, {}
     for lang in ('de', 'en'):
-        rows_ = [f"{p['slug']}\t{p['x']}" for p in places if lang in (p['x'] or '').split()]
+        rows_ = [f"{p['slug']}\t{p['x']}\t{p['cc']}" for p in places if lang in (p['x'] or '').split()]
         listed[lang] = len(rows_)
         sitemaps[lang] = (len(rows_) + SITEMAP_URLS - 1) // SITEMAP_URLS
         for i in range(0, len(rows_), SITEMAP_URLS):
@@ -339,7 +341,8 @@ def upload(root: str):
 
     with cf.ThreadPoolExecutor(16) as pool:
         n = sum(pool.map(put, sorted(local)))
-    gone = [k for k in existing if k not in local]
+    # (places/overview/ is overview.py's, uploaded by it)
+    gone = [k for k in existing if k not in local and not k.startswith('places/overview/')]
     for i in range(0, len(gone), 1000):
         s3.delete_objects(Bucket=bucket, Delete={'Objects': [{'Key': k} for k in gone[i : i + 1000]]})
     log('uploaded', n, 'changed of', len(local), 'deleted', len(gone))
