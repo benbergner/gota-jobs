@@ -10,9 +10,16 @@ The place pages' overviews (SEO.md 1): what lies round each place of the place i
                         kinds   the places tab's kinds round it, km the radius (Germany: pois/)
                         trips   the best day trips nearby (discover/)
                         routes  named routes nearby (routes/)
+                        q, x, w, d, img, first, people, films, set, sp, ev, old
+                                about the place: its Wikidata item, Wikipedia's first sentences, the
+                                article, the item's description and a picture; in Germany what the
+                                game's town card says (explore/: first mention, people, works, food,
+                                events, old photos)
 
 Reads the place index (places.py's out/places) and the map data's builds as deploy-data has them
-(public/data: discover/, routes/, pois/). By hand for now, after places.py or a new build of those:
+(public/data: discover/, routes/, pois/, explore/), GeoNames' links to Wikidata and Wikipedia
+(alternateNamesV2.zip, as places.py downloads it) and Wikidata's and Wikipedia's APIs (cached in
+cache/, with explore.py's). By hand for now, after places.py or a new build of those:
 
   .venv/bin/python overview.py --places ../public/data/places --data ../public/data --out ../public/data
   .venv/bin/python overview.py ... --upload     # and to R2 (places/overview/ only; R2_* as places.py)
@@ -21,10 +28,14 @@ import argparse
 import collections
 import glob
 import gzip
+import io
 import json
 import math
 import os
+import re
 import time
+import urllib.parse
+import zipfile
 
 import numpy as np
 
@@ -50,7 +61,12 @@ ROUTES_KM = 8
 ROUTES_MAX = 6
 ROUTES_PER_ACTIVITY = 2
 # places per shard at most: a shard is parsed per cold request (~1 kB a place)
-SHARD_MAX = 200
+SHARD_MAX = 100
+# the places told about (Wikipedia): every one matched in Germany (explore's towns) and the German-speaking
+# countries (GeoNames' links), elsewhere towns of this many people
+ABOUT_MIN_POP = 15000
+# a town's people on the card at most (born, lived, died there)
+PEOPLE_MAX = 8
 
 
 def log(*a):
@@ -263,6 +279,159 @@ def routes_near(slugs: list[str], places: dict[str, dict], routes: str) -> dict[
     return out
 
 
+def norm(name: str) -> str:
+    return re.sub(r'[^a-z0-9äöüß]+', ' ', name.lower()).strip()
+
+
+def explore_towns(explore: str) -> list[dict]:
+    """The game's towns (explore.py: OSM places with a Wikidata item), every cell's."""
+    build = gz_json(os.path.join(explore, 'index.json'))['build']
+    towns = {}
+    for f in glob.glob(os.path.join(explore, build, 'cell', '*.json.gz')):
+        for t in gz_json(f).get('towns', []):
+            towns.setdefault(t['q'], t)
+    return list(towns.values())
+
+
+def geonames_links(zip_path: str, ids: set[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """GeoNames' links of these places: to their Wikidata item, to their English Wikipedia article."""
+    q, en = {}, {}
+    with zipfile.ZipFile(zip_path) as z, z.open('alternateNamesV2.txt') as fh:
+        for line in io.TextIOWrapper(fh, encoding='utf-8'):
+            r = line.split('\t', 4)
+            if r[1] not in ids:
+                continue
+            if r[2] == 'wkdt' and re.fullmatch(r'Q\d+', r[3]):
+                q[r[1]] = r[3]
+            elif r[2] == 'link' and (m := re.match(r'https?://en\.wikipedia\.org/wiki/(.+)', r[3])):
+                en[r[1]] = urllib.parse.unquote(m.group(1)).replace('_', ' ')
+    return q, en
+
+
+def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str, cache: str) -> dict[str, dict]:
+    """
+    What there is to say about each place: its Wikidata item (in Germany the game's town of its name within
+    5 km, the nearest; elsewhere GeoNames' link, or its English article's item), Wikipedia's first sentences
+    in German and English, the item's description, a picture (the town's, else the article's free one) and in
+    Germany the rest of the game's town card.
+    """
+    from explore import articles, credits, get_json  # (Wikimedia's APIs, cached as explore.py's)
+
+    towns = explore_towns(explore)
+    by_name = collections.defaultdict(list)
+    for t in towns:
+        by_name[norm(t['n'])].append(t)
+        if '(' in t['n']:
+            by_name[norm(t['n'].split('(')[0])].append(t)
+    town_of = {t['q']: t for t in towns}
+    ids = {str(places[s]['id']): s for s in slugs if places[s]['cc'] in ('DE', 'AT', 'CH', 'LI') or places[s].get('pop', 0) >= ABOUT_MIN_POP}
+    gq, gen = geonames_links(geonames, set(ids))
+    item: dict[str, str] = {}
+    en_only: dict[str, str] = {}
+    for gid, slug in ids.items():
+        p = places[slug]
+        if p['cc'] == 'DE':
+            best = None
+            for key in {norm(p['n']), norm(p['n'].split('(')[0]), norm(p.get('de') or p['n'])}:
+                for t in by_name.get(key, []):
+                    d = math.hypot((t['lat'] - p['lat']) * 111.32, (t['lon'] - p['lon']) * 111.32 * math.cos(math.radians(p['lat'])))
+                    if d <= 5 and (best is None or d < best[0]):
+                        best = (d, t['q'])
+            if best:
+                item[slug] = best[1]
+                continue
+        if gid in gq:
+            item[slug] = gq[gid]
+        elif gid in gen:
+            en_only[slug] = gen[gid]
+    log('about:', len(item), 'items,', len(en_only), 'English articles only')
+
+    # an English article's item (its page's)
+    def items_of(batch):
+        d = get_json('https://en.wikipedia.org/w/api.php?' + urllib.parse.urlencode({
+            'action': 'query', 'format': 'json', 'formatversion': 2, 'prop': 'pageprops', 'ppprop': 'wikibase_item',
+            'redirects': 1, 'titles': '|'.join(batch), 'maxlag': 5}))
+        q = d.get('query', {})
+        back = {}
+        for k in ('normalized', 'redirects'):
+            for r in q.get(k, []):
+                back[r['to']] = back.get(r['from'], r['from'])
+        return {back.get(pg['title'], pg['title']): pg.get('pageprops', {}).get('wikibase_item') for pg in q.get('pages', []) if not pg.get('missing')}
+    got = cached(os.path.join(cache, 'overview-enwiki-items.jsonl'), sorted(set(en_only.values())), 50, items_of)
+    for slug, title in en_only.items():
+        if got.get(title):
+            item[slug] = got[title]
+
+    # the items' articles (German, English) and descriptions
+    def entities(batch):
+        d = get_json('https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode({
+            'action': 'wbgetentities', 'format': 'json', 'ids': '|'.join(batch), 'props': 'sitelinks|descriptions',
+            'sitefilter': 'dewiki|enwiki', 'languages': 'de|en', 'maxlag': 5}))
+        out = {}
+        for q, e in d.get('entities', {}).items():
+            if 'missing' in e:
+                continue
+            out[q] = {'w': {l: e['sitelinks'][f'{l}wiki']['title'] for l in ('de', 'en') if f'{l}wiki' in e.get('sitelinks', {})},
+                      'd': {l: e['descriptions'][l]['value'] for l in ('de', 'en') if l in e.get('descriptions', {})}}
+        return out
+    ent = cached(os.path.join(cache, 'overview-items.jsonl'), sorted(set(item.values())), 50, entities)
+    texts = {l: articles({e['w'][l] for e in ent.values() if e and l in e['w']}, l, cache) for l in ('de', 'en')}
+    # (a picture's author and licence: the town's has them, an article's is asked for)
+    pics = {(texts[l].get(e['w'][l]) or {}).get('img') for e in ent.values() if e for l in ('de', 'en') if l in e['w']}
+    credit = credits({f for f in pics if f}, cache)
+
+    out = {}
+    for slug, q in item.items():
+        e = ent.get(q) or {'w': {}, 'd': {}}
+        t = town_of.get(q, {})
+        r: dict = {'q': q}
+        x = {l: clean(texts[l][e['w'][l]]['x']) for l in ('de', 'en') if l in e['w'] and (texts[l].get(e['w'][l]) or {}).get('x')}
+        if x:
+            r['x'], r['w'] = x, {l: e['w'][l] for l in x}
+        d = t.get('d') or e['d']
+        if d:
+            r['d'] = d
+        img = t.get('img')
+        if not img:
+            for l in ('de', 'en'):
+                f = (texts[l].get(e['w'].get(l, '')) or {}).get('img')
+                if f and credit.get(f):
+                    img = {'f': f, **credit[f]}
+                    break
+        if img:
+            r['img'] = img
+        if t.get('first'):
+            r['first'] = t['first']
+        # (Wikidata's latest population, as the game's card and the article say it; GeoNames' is often older)
+        if t.get('pop'):
+            r['pop'] = t['pop']
+        people = [{**pp, 'how': how} for how in ('born', 'lived', 'died') for pp in t.get(how, [])]
+        if people:
+            r['people'] = people[:PEOPLE_MAX]
+        for k in ('films', 'set', 'sp', 'ev', 'old'):
+            if t.get(k):
+                r[k] = t[k]
+        if len(r) > 1:
+            out[slug] = r
+    log('about:', len(out), 'places,', sum(1 for r in out.values() if 'x' in r), 'with an article,', sum(1 for r in out.values() if 'img' in r), 'with a picture')
+    return out
+
+
+def clean(text: str) -> str:
+    """An article's sentences without what the pronunciations left: "Paris (deutsch: ; französisch:) ist" -> "Paris ist"."""
+    text = re.sub(r'(?:[A-Z][a-z]+ )?(?:pronunciation|Aussprache)\s*:\s*[;,]?\s*', '', text)
+    text = re.sub(r'\s*\((?:\s*[^\W\d_]+\.?:\s*[;,]?)+\s*\)', '', text)
+    text = re.sub(r'\(\s*[;,]\s*', '(', text)
+    text = re.sub(r'\s*\(\s*\)', '', text)
+    return re.sub(r'\s+([,.;])', r'\1', text).strip()
+
+
+def cached(path, keys, batch, fetch):
+    from explore import cached as c
+
+    return c(path, keys, batch, fetch, threads=3)
+
+
 def shard(records: dict[str, dict]) -> tuple[dict[str, dict], list[str]]:
     """By the slugs' first three letters, a letter more where that's more than SHARD_MAX (as places.py)."""
     split: set[str] = set()
@@ -288,6 +457,8 @@ def main():
     ap.add_argument('--places', required=True, help="the place index (places.py's out/places)")
     ap.add_argument('--data', required=True, help='the map data (discover/, routes/, pois/), as public/data')
     ap.add_argument('--out', required=True, help='writes <out>/places/overview/')
+    ap.add_argument('--geonames', default='cache/alternateNamesV2.zip', help="GeoNames' alternate names (places.py's download)")
+    ap.add_argument('--cache', default='cache')
     ap.add_argument('--upload', action='store_true')
     a = ap.parse_args()
 
@@ -302,6 +473,7 @@ def main():
     log('trips:', len(trips))
     routes = routes_near(slugs, places, os.path.join(a.data, 'routes'))
     log('routes:', len(routes))
+    told = about(slugs, places, os.path.join(a.data, 'explore'), a.geonames, a.cache)
 
     records = {}
     for s in slugs:
@@ -314,6 +486,7 @@ def main():
             r['trips'] = trips[s]
         if routes.get(s):
             r['routes'] = routes[s]
+        r.update(told.get(s, {}))
         if r:
             records[s] = r
     groups, split = shard(records)
