@@ -91,6 +91,10 @@ more.
 - `sitemap/<lang>-<n>.txt`: the pages of language `lang` (`de`, `en`) for sitemap `n`, 10,000 a file, a
   line each: the slug, the place's `x` and its country, tab-separated (older builds: no country); the
   region pages first, with `x` `de en`.
+- `3d/` (the towns' game shots, SEO.md 5; made by hand with `scripts/townshots.mjs`, not by a job, and left
+  alone by `places.py`'s upload): `index.json` `{ build, towns: { slug: { n, x, sight, views } } }` (`n`
+  shots, `x` the place's indexed languages, `sight` `[name, lat, lon]` the scenic spot the views look at or
+  null, `views` `[[lat, lon, height, toLat, toLon, toHeight]]` the cameras); `<slug>-<i>.jpg` 1200×630.
 - `overview/` (written by `overview.py`, not `places.py`, whose upload leaves it alone): `meta.json`
   `{ build, places, split, kinds }` (`kinds`: `{ de, en }` the files of `kinds/`), `kinds/<lang>-<n>.txt`
   the kinds pages to index (towns of 5,000 people or more, a kind with 3 places or more), a line each:
