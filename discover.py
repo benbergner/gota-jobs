@@ -47,6 +47,8 @@ from PIL import Image, ImageDraw
 
 from routes import R, Terrain, dist_m, log, rss_mb, tile_xy, TERRAIN_ZOOM
 
+# the game's countries (GeoNames' codes: the towns near the spots)
+COUNTRIES = ('DE', 'AT')
 # the raster over Germany and Austria (COUNTRIES.md): 100 m pixels, flat around 51° N
 LON0, LAT0, LON1, LAT1 = 5.5, 55.2, 17.3, 46.3
 KY = 111320 / 100
@@ -1060,17 +1062,19 @@ def main():
 
     # region (landscape) and nearest town, state, from GeoNames
     places = []
-    with zipfile.ZipFile(os.path.join(a.cache, 'DE.zip')) as z:
-        for line in io.TextIOWrapper(z.open('DE.txt'), encoding='utf-8'):
-            r = line.rstrip('\n').split('\t')
-            if r[6] == 'P' and r[7] in ('PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLC') and int(r[14] or 0) >= 1000:
-                places.append((float(r[5]), float(r[4]), r[1], r[10], int(r[14])))
+    # (the game's countries: COUNTRIES.md; a state by its country and code, as admin1CodesASCII.txt keys it)
+    for cc in COUNTRIES:
+        with zipfile.ZipFile(os.path.join(a.cache, f'{cc}.zip')) as z:
+            for line in io.TextIOWrapper(z.open(f'{cc}.txt'), encoding='utf-8'):
+                r = line.rstrip('\n').split('\t')
+                if r[6] == 'P' and r[7] in ('PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLC') and int(r[14] or 0) >= 1000:
+                    places.append((float(r[5]), float(r[4]), r[1], f'{cc}.{r[10]}', int(r[14])))
     admin = {}
     with open(os.path.join(a.cache, 'admin1CodesASCII.txt'), encoding='utf-8') as fh:
         for line in fh:
             r = line.split('\t')
-            if r[0].startswith('DE.'):
-                admin[r[0][3:]] = r[1]
+            if r[0].split('.')[0] in COUNTRIES:
+                admin[r[0]] = r[1]
     pgrid = collections.defaultdict(list)
     for j, pl in enumerate(places):
         pgrid[(int(pl[0] * 10), int(pl[1] * 10))].append(j)
