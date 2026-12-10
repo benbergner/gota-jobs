@@ -47,8 +47,8 @@ from PIL import Image, ImageDraw
 
 from routes import R, Terrain, dist_m, log, rss_mb, tile_xy, TERRAIN_ZOOM
 
-# the raster over Germany: 100 m pixels, flat around 51° N
-LON0, LAT0, LON1, LAT1 = 5.5, 55.2, 15.5, 47.2
+# the raster over Germany and Austria (COUNTRIES.md): 100 m pixels, flat around 51° N
+LON0, LAT0, LON1, LAT1 = 5.5, 55.2, 17.3, 46.3
 KY = 111320 / 100
 KX = KY * math.cos(math.radians(51))
 W, H = int((LON1 - LON0) * KX) + 1, int((LAT0 - LAT1) * KY) + 1
@@ -403,7 +403,7 @@ def want_rel(t) -> str | None:
         return None
     if g('type') == 'waterway':
         return 'river' if g('waterway') == 'river' and g('name') else None
-    if g('boundary') == 'administrative' and g('admin_level') == '2' and g('ISO3166-1') == 'DE':
+    if g('boundary') == 'administrative' and g('admin_level') == '2' and g('ISO3166-1') in ('DE', 'AT'):
         return 'country'
     return want_way(t) if want_way(t) in ('spot', 'water', 'land', 'vineyard', 'forest') else None
 
@@ -868,7 +868,7 @@ def main():
     lon = np.array([c[2] for c in cands])
     lat = np.array([c[3] for c in cands])
     inside = (lon > LON0) & (lon < LON1) & (lat > LAT1) & (lat < LAT0)
-    # only in Germany (the map covers only it for now): its border from OSM, where it was read
+    # only in the game's countries (Germany, Austria): their borders from OSM, where they were read
     if germany.any():
         gx = np.clip(((lon - LON0) * KX / 2).astype(int), 0, germany.shape[1] - 1)
         gy = np.clip(((LAT0 - lat) * KY / 2).astype(int), 0, germany.shape[0] - 1)
