@@ -4,7 +4,10 @@ The place pages' overviews (SEO.md 1): what lies round each place of the place i
 /<slug>, precomputed so that the Worker reads one small record instead of the route, spot and kind files
 (its ~10 ms of CPU). Writes, under places/overview/ (FORMAT.md):
 
-  meta.json           { build, split }: the shards' prefixes split a letter further (as by-slug/)
+  meta.json           { build, split, kinds }: the shards' prefixes split a letter further (as by-slug/),
+                      the kinds pages' sitemap lists per language
+  kinds/<lang>-<n>.txt the kinds pages search engines should index (SEO.md 4: KIND_INDEX_*), a line
+                      each: slug, the place's indexed languages, the kind's preset id; 10,000 a file
   <prefix>.json       { slug: record } for the slugs starting with <prefix>; a record:
                         near    towns nearby (every place)
                         kinds   the places tab's kinds round it, km the radius (Germany: pois/)
@@ -107,6 +110,27 @@ class Grid:
         d = np.hypot((self.lat[idx] - lat) * 111.32, (self.lon[idx] - lon) * 111.32 * math.cos(math.radians(lat)))
         keep = d <= km
         return idx[keep], d[keep]
+
+
+# Which kinds pages (/<slug>/<kind>, POIS.md P9) are indexed: in towns of this many people, a kind with this
+# many places round the town (its overview record's count); the same rule in src/server/page.ts.
+KIND_INDEX_MIN_POP = 5000
+KIND_INDEX_MIN = 3
+SITEMAP_URLS = 10000
+
+
+def kind_lists(records: dict, places: dict) -> dict[str, list[str]]:
+    """Per language the kinds pages to index: slug, languages, kind; the biggest towns first."""
+    out = {'de': [], 'en': []}
+    for s in sorted(records, key=lambda s: -places[s].get('pop', 0)):
+        p = places[s]
+        if p.get('pop', 0) < KIND_INDEX_MIN_POP or not p.get('x'):
+            continue
+        for kind, n in records[s].get('kinds', []):
+            if n >= KIND_INDEX_MIN:
+                for lang in p['x'].split():
+                    out[lang].append(f"{s}\t{p['x']}\t{kind}")
+    return out
 
 
 def read_places(root: str) -> dict[str, dict]:
@@ -493,12 +517,24 @@ def main():
     out = os.path.join(a.out, 'places', 'overview')
     os.makedirs(out, exist_ok=True)
     for f in os.listdir(out):
-        os.remove(os.path.join(out, f))
+        if os.path.isfile(os.path.join(out, f)):
+            os.remove(os.path.join(out, f))
+    for f in glob.glob(os.path.join(out, 'kinds', '*.txt')):
+        os.remove(f)
     for k, g in groups.items():
         with open(os.path.join(out, k + '.json'), 'w') as fh:
             json.dump(g, fh, ensure_ascii=False, separators=(',', ':'))
+    lists = kind_lists(records, places)
+    os.makedirs(os.path.join(out, 'kinds'), exist_ok=True)
+    kinds = {}
+    for lang, rows in lists.items():
+        kinds[lang] = (len(rows) + SITEMAP_URLS - 1) // SITEMAP_URLS
+        for i in range(0, len(rows), SITEMAP_URLS):
+            with open(os.path.join(out, 'kinds', f'{lang}-{i // SITEMAP_URLS}.txt'), 'w') as fh:
+                fh.write('\n'.join(rows[i : i + SITEMAP_URLS]))
+    log('kinds pages to index:', {k: len(v) for k, v in lists.items()})
     with open(os.path.join(out, 'meta.json'), 'w') as fh:
-        json.dump({'build': time.strftime('%Y%m%d%H%M'), 'places': len(records), 'split': split}, fh)
+        json.dump({'build': time.strftime('%Y%m%d%H%M'), 'places': len(records), 'split': split, 'kinds': kinds}, fh)
     log('wrote', len(records), 'records in', len(groups), 'shards to', out)
     if a.upload:
         upload(a.out)
@@ -517,13 +553,14 @@ def upload(root: str):
         for o in page.get('Contents', []):
             existing[o['Key']] = o['ETag'].strip('"')
     d = os.path.join(root, 'places', 'overview')
-    local = {f'places/overview/{f}': os.path.join(d, f) for f in os.listdir(d)}
+    local = {f'places/overview/{os.path.relpath(os.path.join(dd, f), d)}': os.path.join(dd, f) for dd, _, fs in os.walk(d) for f in fs}
 
     def put(key: str):
         body = open(local[key], 'rb').read()
         if existing.get(key) == hashlib.md5(body).hexdigest():
             return 0
-        s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType='application/json', CacheControl='public, max-age=86400')
+        ctype = 'application/json' if key.endswith('.json') else 'text/plain; charset=utf-8'
+        s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType=ctype, CacheControl='public, max-age=86400')
         return 1
 
     meta = 'places/overview/meta.json'

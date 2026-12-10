@@ -1,0 +1,105 @@
+"""jobs/places.py's region pages (SEO.md 4): districts' kind words and names, the states' short names, which
+regions are one town (no page). Run by npm test (tests/run.mjs, `jobs`)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import places  # noqa: E402
+
+
+def adm(gid, name, code, cc, a1, a2='', a3='', pop=0):
+    """a GeoNames row of an administrative division (the columns places.py reads)"""
+    r = [''] * 19
+    r[0], r[1], r[4], r[5], r[7], r[8], r[10], r[11], r[12], r[14], r[17] = gid, name, '52.0', '13.0', code, cc, a1, a2, a3, str(pop), 'Europe/Berlin'
+    return r
+
+
+def place(slug, n, pop, cc, a1, kd, f='PPL'):
+    return {'slug': slug, 'n': n, 'en': None, 'pop': pop, 'f': f, 'cc': cc, 'ka1': f'{cc}.{a1}', 'kd': kd}
+
+
+class DistrictNames(unittest.TestCase):
+    def test_kind_words(self):
+        cases = {
+            ('DE', 'Landkreis Potsdam-Mittelmark'): ('landkreis', 'Landkreis', 'Potsdam-Mittelmark'),
+            ('DE', 'Kreis Herford'): ('kreis', 'Kreis', 'Herford'),
+            ('DE', 'Erzgebirgskreis'): ('', '', 'Erzgebirgskreis'),
+            ('DE', 'Alb-Donau-Kreis'): ('', '', 'Alb-Donau-Kreis'),
+            ('DE', 'Börde'): ('landkreis', 'Landkreis', 'Börde'),
+            ('DE', 'Kreisfreie Stadt Bielefeld'): ('stadt', '', 'Bielefeld'),
+            ('DE', 'Städteregion Aachen'): ('staedteregion', 'Städteregion', 'Aachen'),
+            ('AT', 'Politischer Bezirk Zell am See'): ('bezirk', 'Bezirk', 'Zell am See'),
+            ('AT', 'Graz Stadt'): ('stadt', '', 'Graz'),
+            ('AT', 'Eisenstadt-Umgebung'): ('bezirk', 'Bezirk', 'Eisenstadt-Umgebung'),
+            ('CH', 'Lausanne District'): ('bezirk', 'Bezirk', 'Lausanne'),
+            ('CH', 'Wil Electoral District'): ('wahlkreis', 'Wahlkreis', 'Wil'),
+        }
+        for (cc, name), want in cases.items():
+            self.assertEqual(places.district_name(cc, [name]), want, name)
+
+    def test_german_name_first(self):
+        # the German name with a kind word wins over GeoNames' English one
+        self.assertEqual(places.district_name('CH', ['Wahlkreis Willisau', 'Willisau District']), ('wahlkreis', 'Wahlkreis', 'Willisau'))
+        # a German name without one: the next that has one
+        self.assertEqual(places.district_name('DE', ['Friesland', 'Landkreis Friesland']), ('landkreis', 'Landkreis', 'Friesland'))
+
+
+class ShortNames(unittest.TestCase):
+    def test_suffix_of_the_best(self):
+        self.assertEqual(places.short_name('1', {'1': 'Kanton Zürich'}, {'1': 'Zürich'}), 'Zürich')
+        # not a dialect's spelling that happens to be shorter
+        self.assertEqual(places.short_name('2', {'2': 'Niederösterreich'}, {'2': 'Nideristaraich'}), 'Niederösterreich')
+        self.assertIsNone(places.short_name('3', {}, {}))
+
+    def test_fold(self):
+        self.assertEqual(places.fold('Baden-Württemberg'), places.fold('Baden-Wurttemberg'))
+
+
+class Regions(unittest.TestCase):
+    def make(self):
+        rows = {
+            '10': adm('10', 'Brandenburg', 'ADM1', 'DE', '11', pop=2500000),
+            '11': adm('11', 'Landkreis Havelland', 'ADM3', 'DE', '11', '00', '12063', pop=160000),
+            '12': adm('12', 'Kreisfreie Stadt Potsdam', 'ADM3', 'DE', '11', '00', '12054', pop=180000),
+            '13': adm('13', 'Kreis Ohnestadt', 'ADM3', 'DE', '11', '00', '12099', pop=50000),
+        }
+        ps = [
+            place('potsdam', 'Potsdam', 180000, 'DE', '11', 'DE.11.12054'),
+            place('falkensee', 'Falkensee', 44000, 'DE', '11', 'DE.11.12063'),
+            place('nauen', 'Nauen', 18000, 'DE', '11', 'DE.11.12063'),
+            place('ein-teil', 'Ein Teil', 900, 'DE', '11', 'DE.11.12063', f='PPLX'),
+            place('ohnestadt-gross', 'Großdorf', 40000, 'DE', '11', 'DE.11.12099'),
+        ]
+        regions = places.make_regions(rows, {}, ps, {}, {}, {}, {}, {})
+        for gid, rg in regions.items():
+            rg['s'] = None if rg['city'] else rg['want']
+        return regions, ps
+
+    def test_slugs_and_cities(self):
+        regions, _ = self.make()
+        self.assertEqual(regions['10']['want'], 'bundesland-brandenburg')
+        self.assertEqual(regions['11']['want'], 'landkreis-havelland')
+        # a kreisfreie Stadt by its name; a district whose biggest town has most of its people by CITY_SHARE
+        self.assertTrue(regions['12']['city'])
+        self.assertTrue(regions['13']['city'])
+        self.assertFalse(regions['11']['city'])
+
+    def test_records_and_links(self):
+        regions, ps = self.make()
+        places.link_regions(regions, ps)
+        by = {p['slug']: p for p in ps}
+        self.assertEqual((by['nauen']['r1'], by['nauen']['r2'], by['nauen']['a3']), ('bundesland-brandenburg', 'landkreis-havelland', 'Landkreis Havelland'))
+        # a town that is its district: no district page to link
+        self.assertNotIn('r2', by['potsdam'])
+        state = places.region_record(regions['10'], regions)
+        self.assertEqual([k[0] for k in state['kids']], ['landkreis-havelland'])
+        self.assertEqual([c[0] for c in state['cities']], ['potsdam', 'ohnestadt-gross'])
+        district = places.region_record(regions['11'], regions)
+        self.assertEqual(district['up'][0], 'bundesland-brandenburg')
+        # (no parts of towns among its towns)
+        self.assertEqual([t[0] for t in district['towns']], ['falkensee', 'nauen'])
+
+
+if __name__ == '__main__':
+    unittest.main()

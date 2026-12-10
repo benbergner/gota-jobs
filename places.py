@@ -9,6 +9,8 @@ the previous build's, the new places get new ones). Writes, under places/ (FORMA
                          would be too many (meta.json lists those prefixes); the place pages look them up
   search/<abc>.json      names by their words' first three letters, most populous first (the place search)
   sitemap/<lang>-<n>.txt the pages to list in the sitemaps, by language, 10,000 a file
+  regions/<slug>.json    the region pages' (SEO.md 4): states and districts of REGION_LEVELS, their
+                         towns and districts; each place's record names its state's and district's slugs
 
   python places.py --out out                    # downloads GeoNames into cache/, keeps out/places/slugs.tsv
   python places.py --out out --slugs prev.tsv   # with the slugs of the build before
@@ -48,6 +50,15 @@ RESERVED = {'api', 'data', 'assets', 'materials', 'sitemaps', 'weather', 'wetter
 INDEX_DE_COUNTRIES = set(FULL_COUNTRIES)
 INDEX_MIN_POP = 50000
 SITEMAP_URLS = 10000
+# The region pages (SEO.md 4): per country the GeoNames levels of its states and districts (Germany's
+# Landkreise are ADM3, its ADM2 the Regierungsbezirke), the slugs' kind word for states.
+REGION_LEVELS = {'DE': ('ADM1', 'ADM3'), 'AT': ('ADM1', 'ADM2'), 'CH': ('ADM1', 'ADM2')}
+STATE_WORD = {'DE': 'Bundesland', 'AT': 'Bundesland', 'CH': 'Kanton'}
+# a region whose biggest town has this share of its people is that town (a kreisfreie Stadt, Wien, Basel):
+# no page of its own, its places link to the town
+CITY_SHARE = 0.6
+# towns a region page lists at most (most populous first)
+REGION_TOWNS = {'state': 100, 'district': 300}
 # places per by-slug shard at most (where a longer prefix can split it)
 SHARD_MAX = 800
 
@@ -147,6 +158,7 @@ def main():
         if r[8] not in FULL_COUNTRIES and r[7] in KINDS:
             rows[r[0]] = r
     gemeinden = {}
+    adm = {}
     local = {}
     shortest = {}
     for cc in FULL_COUNTRIES:
@@ -155,10 +167,18 @@ def main():
                 rows[r[0]] = r
             elif r[7] == 'ADM4':
                 gemeinden[(r[8], r[10], r[11], r[12], r[13])] = r[1]
+            if r[7] in REGION_LEVELS.get(cc, ()):
+                adm[r[0]] = r
         # names in the country's language
         best, short = best_names(lines(download(f'alternatenames/{cc}.zip', a.cache), f'{cc}.txt'), LOCAL_LANG[cc])
         local.update(best)
         shortest.update(short)
+    # the regions' English names ("Canton of Zürich", "Tyrol")
+    english, english_short = {}, {}
+    for cc in REGION_LEVELS:
+        best, short = best_names(lines(download(f'alternatenames/{cc}.zip', a.cache), f'{cc}.txt'), 'en', set(adm))
+        english.update(best)
+        english_short.update(short)
     log('places', len(rows))
     # German names of the places and states elsewhere, for the German pages ("Mailand", "Lombardei")
     abroad = {gid for gid, r in rows.items() if r[8] not in FULL_COUNTRIES} | {v[1] for k, v in admin1.items() if k[:2] not in FULL_COUNTRIES}
@@ -167,8 +187,8 @@ def main():
     log('german names abroad', len(german))
 
     def region(entry):
-        """A region's name: the shortest in the local language ("Berlin", not "Land Berlin"), else GeoNames'."""
-        return (shortest.get(entry[1]) or entry[0]) if entry else None
+        """A region's name in the local language (short_name), else GeoNames'."""
+        return (short_name(entry[1], local, shortest) or entry[0]) if entry else None
 
     places = []
     for gid, r in rows.items():
@@ -212,6 +232,9 @@ def main():
                 'ele': int(r[15] or r[16] or 0) if (r[15] or r[16]) not in ('', '-9999') else None,
                 # the languages whose page search engines should index
                 'x': ' '.join(index) or None,
+                # the keys of its state and district (make_regions), dropped from the record
+                'ka1': f'{cc}.{r[10]}',
+                'kd': region_key(cc, r[10], r[11], r[12]),
             }
         )
 
@@ -229,6 +252,20 @@ def main():
     log('slugs before', len(prev))
     taken = set(prev.values()) | RESERVED
     places.sort(key=lambda p: (-p['pop'], RANK.get(p['f'], 9), p['id']))
+    # the regions' slugs first (they're few and want their plain names), in the same list: never a place's
+    regions = make_regions(adm, rows, places, local, shortest, english, english_short, admin1)
+    for g in sorted(regions, key=lambda g: (regions[g]['k'] != 'state', -regions[g]['pop'], g)):
+        rg = regions[g]
+        if rg['city']:
+            continue
+        if int(g) in prev:
+            rg['s'] = prev[int(g)]
+            continue
+        tries = [rg['want']] + ([f"{rg['want']}-{slugify(rg['state_n'])}"] if rg['state_n'] else [])
+        rg['s'] = next((x for x in tries if x not in taken), f"{rg['want']}-{g}")
+        taken.add(rg['s'])
+        prev[int(g)] = rg['s']
+    link_regions(regions, places)
     for p in places:
         if p['id'] in prev:
             p['slug'] = prev[p['id']]
@@ -254,7 +291,7 @@ def main():
         split |= big
     shards = collections.defaultdict(dict)
     for p in places:
-        rec = {k: v for k, v in p.items() if v is not None and k not in ('ascii', 'slug')}
+        rec = {k: v for k, v in p.items() if v is not None and k not in ('ascii', 'slug', 'ka1', 'kd')}
         shards[shard_key(p['slug'], split)][p['slug']] = rec
     write_dir(os.path.join(out, 'by-slug'), {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')) for k, v in shards.items()})
 
@@ -270,20 +307,146 @@ def main():
 
     # sitemaps: per language the pages to index, each line the slug, the languages it is indexed in and its
     # country (whose language is the overview's at /<slug>, SEO.md 1)
+    pages = {rg['s']: region_record(rg, regions) for rg in regions.values() if rg.get('s')}
+    write_dir(os.path.join(out, 'regions'), {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')) for k, v in pages.items()})
+    # (the region pages in both languages, before the places: the overview's path rule is theirs too)
+    region_rows = [f"{r['s']}\tde en\t{r['cc']}" for r in sorted(pages.values(), key=lambda r: -r['pop'])]
     chunks, sitemaps, listed = {}, {}, {}
     for lang in ('de', 'en'):
-        rows_ = [f"{p['slug']}\t{p['x']}\t{p['cc']}" for p in places if lang in (p['x'] or '').split()]
+        rows_ = region_rows + [f"{p['slug']}\t{p['x']}\t{p['cc']}" for p in places if lang in (p['x'] or '').split()]
         listed[lang] = len(rows_)
         sitemaps[lang] = (len(rows_) + SITEMAP_URLS - 1) // SITEMAP_URLS
         for i in range(0, len(rows_), SITEMAP_URLS):
             chunks[f'{lang}-{i // SITEMAP_URLS}'] = '\n'.join(rows_[i : i + SITEMAP_URLS])
     write_dir(os.path.join(out, 'sitemap'), chunks, '.txt')
-    meta = {'places': len(places), 'sitemaps': sitemaps, 'listed': listed, 'split': sorted(split)}
+    meta = {'places': len(places), 'regions': len(pages), 'sitemaps': sitemaps, 'listed': listed, 'split': sorted(split)}
     with open(os.path.join(out, 'meta.json'), 'w') as fh:
         json.dump(meta, fh)
     log(meta, 'shards', len(shards), 'search keys', len(search))
     if a.upload:
         upload(a.out)
+
+
+# kind words in GeoNames' district names: (prefix or suffix, the slug's word, the German name's word)
+DISTRICT_WORDS = [
+    ('Kreisfreie Stadt ', 'stadt', ''), ('Stadtkreis ', 'stadt', ''), (' Stadt', 'stadt', ''),
+    ('Landkreis ', 'landkreis', 'Landkreis'), ('Kreis ', 'kreis', 'Kreis'), ('Städteregion ', 'staedteregion', 'Städteregion'),
+    ('Regionalverband ', 'regionalverband', 'Regionalverband'), ('Region ', 'region', 'Region'),
+    ('Politischer Bezirk ', 'bezirk', 'Bezirk'), ('Bezirk ', 'bezirk', 'Bezirk'), ('Wahlkreis ', 'wahlkreis', 'Wahlkreis'),
+    ('Verwaltungskreis ', 'verwaltungskreis', 'Verwaltungskreis'), (' Electoral District', 'wahlkreis', 'Wahlkreis'), (' District', 'bezirk', 'Bezirk'),
+]
+
+
+def fold(s: str) -> str:
+    """A name without its accents, as English writes German names ("Wurttemberg")."""
+    return unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
+
+
+def short_name(gid: str, best: dict, shortest: dict) -> str | None:
+    """A region's short name: the shortest of its names where the best one ends with it ("Berlin" for
+    "Land Berlin", "Zürich" for "Kanton Zürich"), else the best (not "Nideristaraich", a dialect's)."""
+    b, s = best.get(gid), shortest.get(gid)
+    return s if s and (not b or b.endswith(s)) else b
+
+
+def region_key(cc: str, a1: str, a2: str, a3: str) -> str | None:
+    """A place's (or a district's own row's) district: Germany's by its Kreis (ADM3), elsewhere by ADM2."""
+    levels = REGION_LEVELS.get(cc)
+    if not levels:
+        return None
+    return f'{cc}.{a1}.{a3}' if levels[1] == 'ADM3' else f'{cc}.{a1}.{a2}'
+
+
+def district_name(cc: str, names: list[str]) -> tuple[str, str, str]:
+    """A district's slug word, German kind word and core name from its names (the German ones, then
+    GeoNames'): the first with a kind word, else the last (GeoNames'), a Landkreis in Germany and a Bezirk elsewhere; names
+    with Kreis in them ("Erzgebirgskreis", "Alb-Donau-Kreis") stand alone."""
+    for n in names:
+        for w, slug_word, de_word in DISTRICT_WORDS:
+            if w.endswith(' ') and n.startswith(w):
+                return slug_word, de_word, n[len(w):].strip()
+            if w.startswith(' ') and n.endswith(w):
+                return slug_word, de_word, n[: -len(w)].strip()
+    n = names[-1]
+    if re.search(r'kreis\b', n, re.I):
+        return '', '', n
+    return ('landkreis', 'Landkreis', n) if cc == 'DE' else ('bezirk', 'Bezirk', n)
+
+
+def make_regions(adm, rows, places, local, shortest, english, english_short, admin1) -> dict:
+    """The states and districts of REGION_LEVELS by GeoNames id: names, the slug each wants, people,
+    where; whether it's a town (CITY_SHARE); its places (most populous first, no parts of towns)."""
+    regions, by_key = {}, {}
+    for gid, r in adm.items():
+        cc = r[8]
+        state = r[7] == 'ADM1'
+        key = f'{cc}.{r[10]}' if state else region_key(cc, r[10], r[11], r[12])
+        if state:
+            core = short_name(gid, local, shortest) or r[1]
+            core = re.sub(r'^(Kanton|Canton de|Canton du|Cantone|Land) ', '', core)
+            word = STATE_WORD[cc]
+            de = f'Kanton {core}' if cc == 'CH' else core
+            # ("Canton of Zurich", but "Thuringia", not "Free State of Thuringia")
+            en = (english.get(gid) if cc == 'CH' else short_name(gid, english, english_short)) or admin1.get(key, (core,))[0]
+            want = slugify(f'{word} {core}')
+        else:
+            slug_word, de_word, core = district_name(cc, [x for x in (local.get(gid), shortest.get(gid)) if x] + [r[1]])
+            de = f'{de_word} {core}'.strip()
+            en = f'{core} District' if de_word else core
+            want = slugify(f'{slug_word} {core}')
+        # (no English name that is the German one without its umlauts: "Baden-Wurttemberg")
+        regions[gid] = {'k': 'state' if state else 'district', 'key': key, 'cc': cc, 'n': de, 'en': en if fold(en) != fold(de) else None, 'want': want,
+                        'lat': round(float(r[4]), 5), 'lon': round(float(r[5]), 5), 'tz': r[17], 'pop': int(r[14] or 0),
+                        'city': not state and slug_word == 'stadt', 'places': [], 'state_n': None}
+        by_key[key] = gid
+    for p in places:  # most populous first
+        for k in (p['ka1'], p['kd']):
+            if k in by_key and p['f'] != 'PPLX':
+                regions[by_key[k]]['places'].append(p)
+    for g, rg in regions.items():
+        if rg['k'] == 'district':
+            st = by_key.get(rg['key'].rsplit('.', 1)[0])
+            rg['up'] = st
+            rg['state_n'] = regions[st]['n'] if st else None
+        biggest = rg['places'][0] if rg['places'] else None
+        rg['pop'] = rg['pop'] or sum(p['pop'] for p in rg['places'])
+        rg['town'] = biggest
+        if biggest and rg['pop'] and biggest['pop'] >= CITY_SHARE * rg['pop']:
+            rg['city'] = True
+        elif rg['city'] and not biggest:
+            rg['city'] = False
+    return regions
+
+
+def link_regions(regions: dict, places: list):
+    """Each place's state and district pages (r1, r2) and the district's name (a3, a3en), where there are pages."""
+    by_key = {rg['key']: rg for rg in regions.values()}
+    for p in places:
+        st, d = by_key.get(p['ka1']), by_key.get(p['kd'])
+        if st and st.get('s'):
+            p['r1'] = st['s']
+        if d:
+            p['a3'], p['a3en'] = d['n'], d['en']
+            if d.get('s'):
+                p['r2'] = d['s']
+
+
+def region_record(rg: dict, regions: dict) -> dict:
+    """A region page's record (FORMAT.md): names, where, people, its state; a state's districts and the
+    towns that are districts of their own; the towns, most populous first, [slug, name, English name, people]."""
+    town = lambda p: [p['slug'], p['n'], p['en'], p['pop']]
+    rec = {'s': rg['s'], 'k': rg['k'], 'cc': rg['cc'], 'n': rg['n'], 'en': rg['en'], 'lat': rg['lat'], 'lon': rg['lon'], 'tz': rg['tz'], 'pop': rg['pop']}
+    if rg['k'] == 'district' and rg['up'] and regions[rg['up']].get('s'):
+        up = regions[rg['up']]
+        rec['up'] = [up['s'], up['n'], up['en']]
+    if rg['k'] == 'state':
+        kids = sorted((d for d in regions.values() if d['k'] == 'district' and d.get('up') and regions[d['up']] is rg), key=lambda d: (-d['pop'], d['n']))
+        rec['kids'] = [[d['s'], d['n'], d['en'], d['pop']] for d in kids if d.get('s')]
+        rec['cities'] = [town(d['town']) for d in kids if not d.get('s') and d['town']]
+    n = REGION_TOWNS[rg['k']]
+    rec['towns'] = [town(p) for p in rg['places'][:n]]
+    rec['more'] = max(0, len(rg['places']) - n)
+    return {k: v for k, v in rec.items() if v not in (None, [], 0) or k == 'pop'}
 
 
 def shard_key(slug: str, split: set[str]) -> str:
