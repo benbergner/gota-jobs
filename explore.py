@@ -284,7 +284,7 @@ class RiverRelations(osmium.SimpleHandler):
 
 
 class States(osmium.SimpleHandler):
-    """Germany's states (admin level 4, ISO 3166-2 DE-…): their names as the game's regions have them, and items."""
+    """The game's countries' states (admin level 4, ISO 3166-2 DE-…, AT-…; COUNTRIES.md): their names as the game's regions have them, and items."""
 
     def __init__(self):
         super().__init__()
@@ -292,7 +292,7 @@ class States(osmium.SimpleHandler):
 
     def relation(self, r):
         t = r.tags
-        if t.get('boundary') == 'administrative' and t.get('admin_level') == '4' and t.get('ISO3166-2', '').startswith('DE-') and qid(t):
+        if t.get('boundary') == 'administrative' and t.get('admin_level') == '4' and t.get('ISO3166-2', '').startswith(('DE-', 'AT-')) and qid(t):
             self.states.append({'name': t.get('name', ''), 'q': qid(t)})
 
 
@@ -508,14 +508,15 @@ def wdqs(query: str, retries: int = 10) -> list[dict]:
 
 qof = lambda uri: uri.rsplit('/', 1)[-1]
 
-# Germany's box, in 0.5° squares asked for one by one (a few thousand items each at most)
-GEO_BOX = (5.8, 47.2, 15.1, 55.1)
+# Germany's and Austria's box (COUNTRIES.md), in 0.5° squares asked for one by one (a few thousand items each
+# at most; on Germany's old box's grid: its squares' caches used again)
+GEO_BOX = (5.8, 46.2, 17.3, 55.1)
 GEO_STEP = 0.5
 
 
 def geo_items(cache: str) -> dict[str, tuple[float, float, int]]:
     """
-    Every item with a coordinate in Germany's box and two or more sitelinks (a Wikipedia article, or
+    Every item with a coordinate in the box (GEO_BOX) and two or more sitelinks (a Wikipedia article, or
     an article and Commons): its position and its sitelinks (all of them; the Wikipedias are counted
     again with sitelinks()). By 0.5° squares, cached per square.
     """
@@ -637,7 +638,7 @@ def specialities(cache: str) -> list[dict]:
         with urllib.request.urlopen(urllib.request.Request(EAMBROSIA, headers={'User-Agent': USER_AGENT}), timeout=600) as res:
             data = json.load(res)
         with open(path, 'w', encoding='utf-8') as fh:
-            json.dump([g for g in data if 'DE' in (g.get('countries') or [])], fh, ensure_ascii=False)
+            json.dump([g for g in data if {'DE', 'AT'} & set(g.get('countries') or [])], fh, ensure_ascii=False)
     with open(path, encoding='utf-8') as fh:
         reg = {g['giIdentifier']: g for g in json.load(fh)}
     out = []
