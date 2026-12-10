@@ -36,8 +36,9 @@ import osmium
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEOM = {'point': 1, 'vertex': 2, 'line': 4, 'area': 8, 'relation': 16}
-# the grid (degrees): three levels, each a cell of the one above split 4 × 4; its origin south-west of Germany
-LAT0, LON0 = 47.0, 5.4
+# the grid (degrees): three levels, each a cell of the one above split 4 × 4; its origin south-west of all
+# Europe (COUNTRIES.md: Austria reaches below 47°; cells are numbered from it, meta.json names it)
+LAT0, LON0 = 34.0, -25.0
 LEVELS = [(0.4, 0.6), (0.1, 0.15), (0.025, 0.0375)]
 FORMAT = 2
 # the places' positions within a level-1 cell: 0–QMAX each way
