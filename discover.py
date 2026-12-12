@@ -29,6 +29,7 @@ import array
 import collections
 import concurrent.futures as cf
 import csv
+import http.client
 import io
 import json
 import math
@@ -197,7 +198,7 @@ def items(ids: set[str], path: str) -> dict[str, tuple[bool, list[str]]]:
                     loc, names = out[q]
                     out[q] = (loc or r['loc']['value'] == 'true', names + ([r['name']['value']] if 'name' in r else []))
                 return out
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, http.client.HTTPException):  # (a cut-off answer: IncompleteRead)
                 if attempt == 5:
                     raise
                 time.sleep(5 * (attempt + 1))
