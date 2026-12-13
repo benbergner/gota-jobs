@@ -10,13 +10,13 @@ The place pages' overviews (SEO.md 1): what lies round each place of the place i
                       each: slug, the place's indexed languages, the kind's preset id; 10,000 a file
   <prefix>.json       { slug: record } for the slugs starting with <prefix>; a record:
                         near    towns nearby (every place)
-                        kinds   the places tab's kinds round it, km the radius (Germany: pois/)
+                        kinds   the places tab's kinds round it, km the radius (GAME_COUNTRIES: pois/)
                         trips   the best day trips nearby (discover/)
                         routes  named routes nearby (routes/)
                         q, x, w, d, img, first, people, films, set, sp, ev, old
                                 about the place: its Wikidata item, Wikipedia's first sentences, the
-                                article, the item's description and a picture; in Germany what the
-                                game's town card says (explore/: first mention, people, works, food,
+                                article, the item's description and a picture; in GAME_COUNTRIES what
+                                the game's town card says (explore/: first mention, people, works, food,
                                 events, old photos)
 
 Reads the place index (places.py's out/places) and the map data's builds as deploy-data has them
@@ -63,9 +63,12 @@ TRIPS_PER_KIND = 2
 ROUTES_KM = 8
 ROUTES_MAX = 6
 ROUTES_PER_ACTIVITY = 2
+# the countries the map data (pois/, explore/, discover/, routes/) covers, as the game's (COUNTRIES.md):
+# their places get the kinds and the game's town card
+GAME_COUNTRIES = ('DE', 'AT')
 # places per shard at most: a shard is parsed per cold request (~1 kB a place)
 SHARD_MAX = 100
-# the places told about (Wikipedia): every one matched in Germany (explore's towns) and the German-speaking
+# the places told about (Wikipedia): every one matched in GAME_COUNTRIES (explore's towns) and the German-speaking
 # countries (GeoNames' links), elsewhere towns of this many people
 ABOUT_MIN_POP = 15000
 # a town's people on the card at most (born, lived, died there)
@@ -183,7 +186,7 @@ def near_towns(slugs: list[str], places: dict[str, dict]) -> dict[str, list]:
 
 
 def kind_counts(slugs: list[str], places: dict[str, dict], pois: str) -> dict[str, tuple[list, float]]:
-    """The KINDS round each place in Germany (pois/<build>/p/: every place of a kind, as the kinds' pages count them)."""
+    """The KINDS round each place in GAME_COUNTRIES (pois/<build>/p/: every place of a kind, as the kinds' pages count them)."""
     build = gz_json(os.path.join(pois, 'index.json'))['build']
     meta = gz_json(os.path.join(pois, build, 'meta.json'))
     rows = {r: k for k, r in enumerate(meta['rows']) if r in KINDS}
@@ -208,7 +211,7 @@ def kind_counts(slugs: list[str], places: dict[str, dict], pois: str) -> dict[st
     out = {}
     for slug in slugs:
         p = places[slug]
-        if p['cc'] != 'DE':
+        if p['cc'] not in GAME_COUNTRIES:
             continue
         r = radius_for(p.get('pop', 0))
         idx, _ = grid.near(p['lat'], p['lon'], r / 1000)
@@ -307,6 +310,11 @@ def norm(name: str) -> str:
     return re.sub(r'[^a-z0-9äöüß]+', ' ', name.lower()).strip()
 
 
+def alike(a: str, b: str) -> bool:
+    """Two normed names: the same, or one the other's first words."""
+    return a == b or b.startswith(a + ' ') or a.startswith(b + ' ')
+
+
 def explore_towns(explore: str) -> list[dict]:
     """The game's towns (explore.py: OSM places with a Wikidata item), every cell's."""
     build = gz_json(os.path.join(explore, 'index.json'))['build']
@@ -334,35 +342,44 @@ def geonames_links(zip_path: str, ids: set[str]) -> tuple[dict[str, str], dict[s
 
 def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str, cache: str) -> dict[str, dict]:
     """
-    What there is to say about each place: its Wikidata item (in Germany the game's town of its name within
-    5 km, the nearest; elsewhere GeoNames' link, or its English article's item), Wikipedia's first sentences
-    in German and English, the item's description, a picture (the town's, else the article's free one) and in
-    Germany the rest of the game's town card.
+    What there is to say about each place: its Wikidata item (in GAME_COUNTRIES the game's town of its name
+    within 5 km, the nearest; elsewhere GeoNames' link, or its English article's item), Wikipedia's first
+    sentences in German and English, the item's description, a picture (the town's, else the article's free
+    one) and in GAME_COUNTRIES the rest of the game's town card.
     """
     from explore import articles, credits, get_json  # (Wikimedia's APIs, cached as explore.py's)
 
     towns = explore_towns(explore)
-    by_name = collections.defaultdict(list)
+    # (by the name's first word; a name alike: the same, or one the other's first words, "Tulln" and "Tulln an der Donau")
+    by_first = collections.defaultdict(list)
     for t in towns:
-        by_name[norm(t['n'])].append(t)
-        if '(' in t['n']:
-            by_name[norm(t['n'].split('(')[0])].append(t)
+        for key in {norm(t['n']), norm(t['n'].split('(')[0])}:
+            if key:
+                by_first[key.split()[0]].append((key, t))
     town_of = {t['q']: t for t in towns}
     ids = {str(places[s]['id']): s for s in slugs if places[s]['cc'] in ('DE', 'AT', 'CH', 'LI') or places[s].get('pop', 0) >= ABOUT_MIN_POP}
     gq, gen = geonames_links(geonames, set(ids))
     item: dict[str, str] = {}
+    # (GeoNames' item of a place matched to the game's town: taken where the town's has no article, as Hallstatt's
+    # OSM node names the village's Ortschaft, Q96102099, not the municipality)
+    other: dict[str, str] = {}
     en_only: dict[str, str] = {}
     for gid, slug in ids.items():
         p = places[slug]
-        if p['cc'] == 'DE':
+        if p['cc'] in GAME_COUNTRIES:
             best = None
-            for key in {norm(p['n']), norm(p['n'].split('(')[0]), norm(p.get('de') or p['n'])}:
-                for t in by_name.get(key, []):
+            for key in {norm(p['n']), norm(p['n'].split('(')[0]), norm(p.get('de') or p['n'])} - {''}:
+                for name, t in by_first.get(key.split()[0], []):
+                    if not alike(key, name):
+                        continue
                     d = math.hypot((t['lat'] - p['lat']) * 111.32, (t['lon'] - p['lon']) * 111.32 * math.cos(math.radians(p['lat'])))
-                    if d <= 5 and (best is None or d < best[0]):
-                        best = (d, t['q'])
+                    # (the same name before one alike, then the nearest)
+                    if d <= 5 and (best is None or (key != name, d) < best[0]):
+                        best = ((key != name, d), t['q'])
             if best:
                 item[slug] = best[1]
+                if gq.get(gid, best[1]) != best[1]:
+                    other[slug] = gq[gid]
                 continue
         if gid in gq:
             item[slug] = gq[gid]
@@ -398,7 +415,38 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
             out[q] = {'w': {l: e['sitelinks'][f'{l}wiki']['title'] for l in ('de', 'en') if f'{l}wiki' in e.get('sitelinks', {})},
                       'd': {l: e['descriptions'][l]['value'] for l in ('de', 'en') if l in e.get('descriptions', {})}}
         return out
-    ent = cached(os.path.join(cache, 'overview-items.jsonl'), sorted(set(item.values())), 50, entities)
+    ent = cached(os.path.join(cache, 'overview-items.jsonl'), sorted(set(item.values()) | set(other.values())), 50, entities)
+    town_q: dict[str, str] = {}
+    for slug, q in other.items():
+        if not (ent.get(item[slug]) or {}).get('w') and (ent.get(q) or {}).get('w'):
+            town_q[slug], item[slug] = item[slug], q
+    log('about:', len(town_q), "towns' items without an article for GeoNames' with one")
+    # (still none: the item it lies in (P131) of its name with one, Ortschaft Hallstatt's municipality)
+    bare = {slug: q for slug, q in item.items() if not (ent.get(q) or {}).get('w')}
+
+    def parents_of(batch):
+        d = get_json('https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode({
+            'action': 'wbgetclaims' if len(batch) == 1 else 'wbgetentities', 'format': 'json', 'maxlag': 5,
+            **({'entity': batch[0], 'property': 'P131'} if len(batch) == 1 else {'ids': '|'.join(batch), 'props': 'claims'})}))
+        out = {}
+        for q, e in (d.get('entities') or {batch[0]: d}).items():
+            cl = (e.get('claims') or {}).get('P131', [])
+            out[q] = [c['mainsnak']['datavalue']['value']['id'] for c in cl if c.get('mainsnak', {}).get('datavalue')]
+        return out
+    up = cached(os.path.join(cache, 'overview-parents.jsonl'), sorted(set(bare.values())), 50, parents_of)
+    pent = cached(os.path.join(cache, 'overview-items.jsonl'), sorted({u for us in up.values() if us for u in us} - set(ent)), 50, entities)
+    ent.update(pent)
+    lifted = 0
+    for slug, q in bare.items():
+        name = norm(places[slug]['n'].split('(')[0])
+        for u in up.get(q) or []:
+            w = (ent.get(u) or {}).get('w') or {}
+            if any(alike(name, norm(re.split(r'[(,]', title)[0])) for title in w.values()):
+                town_q.setdefault(slug, q)
+                item[slug] = u
+                lifted += 1
+                break
+    log('about:', lifted, 'items without an article for the one they lie in, of their name')
     texts = {l: articles({e['w'][l] for e in ent.values() if e and l in e['w']}, l, cache) for l in ('de', 'en')}
     # (a picture's author and licence: the town's has them, an article's is asked for)
     pics = {(texts[l].get(e['w'][l]) or {}).get('img') for e in ent.values() if e for l in ('de', 'en') if l in e['w']}
@@ -407,7 +455,8 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
     out = {}
     for slug, q in item.items():
         e = ent.get(q) or {'w': {}, 'd': {}}
-        t = town_of.get(q, {})
+        # (the game's town card's own, also where the item is GeoNames')
+        t = town_of.get(q) or town_of.get(town_q.get(slug, ''), {})
         r: dict = {'q': q}
         x = {l: clean(texts[l][e['w'][l]]['x']) for l in ('de', 'en') if l in e['w'] and (texts[l].get(e['w'][l]) or {}).get('x')}
         if x:

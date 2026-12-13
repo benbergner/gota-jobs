@@ -156,6 +156,19 @@ KEEP = ['name', 'name:de', 'name:en', 'wikidata', 'wikipedia', 'historic', 'heri
         'ruins', 'castle_type', 'memorial', 'description', 'inscription', 'denomination', 'religion', 'tower:type']
 
 
+# the places that are towns; and the boundaries a town without an item takes its item from (Austria tags
+# `wikidata` on the municipality, not on its place node: Wörgl, Lienz, Imst): its admin_centre or label member,
+# else the one place of its name in the boundary's box, the names alike (town_name_alike)
+TOWN_PLACES = ('city', 'town', 'village', 'suburb', 'borough', 'quarter')
+TOWN_BOUNDARY_LEVELS = ('8', '9', '10')
+
+
+def town_name_alike(place: str, boundary: str) -> bool:
+    """A place's name and its boundary's: the same, or one the other's first words ("Tulln", "Tulln an der Donau")."""
+    a, b = place.casefold().strip(), boundary.casefold().strip()
+    return a == b or b.startswith(a + ' ') or a.startswith(b + ' ')
+
+
 def centroid(coords: list[tuple[float, float]]) -> tuple[float, float] | None:
     if not coords:
         return None
@@ -174,6 +187,10 @@ class Reader(osmium.SimpleHandler):
         self.rivers: list[dict] = []
         self.towns: list[dict] = []
         self.river_of_way = river_of_way
+        # (towns without an item, the boundaries' centres and boxes: link_towns)
+        self.unlinked: list[dict] = []
+        self.centre_of: dict[int, tuple[str, str]] = {}
+        self.boundaries: list[tuple[str, str, float, float, float, float]] = []
 
     def sight(self, oid: str, t: dict, at):
         if at is None:
@@ -190,8 +207,13 @@ class Reader(osmium.SimpleHandler):
         if not t:
             return
         loc = (n.location.lon, n.location.lat) if n.location.valid() else None
-        if t.get('place') in ('city', 'town', 'village', 'suburb', 'borough', 'quarter') and qid(t) and t.get('name'):
-            self.towns.append({'id': f'n{n.id}', 'q': qid(t), 'name': t['name'], 'place': t['place'], 'lon': loc[0], 'lat': loc[1]})
+        if t.get('place') in TOWN_PLACES and t.get('name') and loc:
+            town = {'id': f'n{n.id}', 'q': qid(t), 'name': t['name'], 'place': t['place'], 'lon': loc[0], 'lat': loc[1]}
+            if town['q']:
+                self.towns.append(town)
+            elif 'wikidata' not in t:
+                self.unlinked.append(town)
+                return
         self.sight(f'n{n.id}', t, loc)
 
     def way(self, w):
@@ -216,6 +238,13 @@ class Reader(osmium.SimpleHandler):
         if not w.is_closed():
             self.sight(f'w{w.id}', t, coords[len(coords) // 2])
 
+    def relation(self, r):
+        t = dict(r.tags)
+        if is_town_boundary(t):
+            for m in r.members:
+                if m.type == 'n' and m.role in ('admin_centre', 'label'):
+                    self.centre_of.setdefault(m.ref, (qid(t), t['name']))
+
     def area(self, a):
         t = dict(a.tags)
         if not t or ('wikidata' not in t and not t.get('name')):
@@ -223,8 +252,57 @@ class Reader(osmium.SimpleHandler):
         coords = []
         for ring in a.outer_rings():
             coords += [(nd.lon, nd.lat) for nd in ring if nd.location.valid()]
+        if not a.from_way() and is_town_boundary(t) and coords:
+            xs, ys = [c[0] for c in coords], [c[1] for c in coords]
+            self.boundaries.append((qid(t), t['name'], min(xs), min(ys), max(xs), max(ys)))
         oid = f'w{a.orig_id()}' if a.from_way() else f'r{a.orig_id()}'
         self.sight(oid, t, centroid(coords))
+
+    def link_towns(self) -> int:
+        """The towns without an item take their boundary's (TOWN_BOUNDARY_LEVELS), an item not a town's already."""
+        # (a boundary's item on a place of another name, its centre of its name without one: the item is the
+        # centre's. Püchau's node carries Machern's Q10752 and wikipedia=de:Machern, the municipality's
+        # admin_centre, Machern's node, none: Machern was no town. The other place goes without, or its own boundary's)
+        holder = {t['q']: t for t in self.towns}
+        free = {int(t['id'][1:]): t for t in self.unlinked}
+        for nid, (q, name) in self.centre_of.items():
+            c, h = free.get(nid), holder.get(q)
+            if c and h and town_name_alike(c['name'], name) and not town_name_alike(h['name'], name):
+                self.towns.remove(h)
+                del holder[q]
+                self.unlinked.append({**h, 'q': None})
+        taken = {t['q'] for t in self.towns}
+        by_name = collections.defaultdict(list)
+        for t in self.unlinked:
+            by_name[t['name'].casefold()].append(t)
+        linked = 0
+
+        def link(t, q):
+            nonlocal linked
+            if q in taken or t.get('q'):
+                return
+            t['q'] = q
+            taken.add(q)
+            self.towns.append(t)
+            linked += 1
+
+        # (the boundary's centre first, then the one place of its name in its box; the bigger kind of place first)
+        rank = {p: i for i, p in enumerate(TOWN_PLACES)}
+        for t in sorted(self.unlinked, key=lambda t: rank[t['place']]):
+            c = self.centre_of.get(int(t['id'][1:]))
+            if c and town_name_alike(t['name'], c[1]):
+                link(t, c[0])
+        for q, name, x0, y0, x1, y1 in self.boundaries:
+            if q in taken:
+                continue
+            inside = [t for t in self.unlinked if not t.get('q') and x0 <= t['lon'] <= x1 and y0 <= t['lat'] <= y1 and town_name_alike(t['name'], name)]
+            if len(inside) == 1:
+                link(inside[0], q)
+        return linked
+
+
+def is_town_boundary(t: dict) -> bool:
+    return t.get('boundary') == 'administrative' and t.get('admin_level') in TOWN_BOUNDARY_LEVELS and bool(qid(t)) and bool(t.get('name'))
 
 
 class RiverRelations(osmium.SimpleHandler):
@@ -303,7 +381,7 @@ def read_osm(pbf: str, cache: str, refresh: bool) -> dict:
     if not refresh and os.path.exists(path) and os.path.getmtime(path) > os.path.getmtime(pbf):
         with gzip.open(path, 'rt', encoding='utf-8') as fh:
             data = json.load(fh)
-        if 'routes' not in data or (data['routes'] and 'refs' in data['routes'][0]) or data.get('version', 0) < 2:
+        if 'routes' not in data or (data['routes'] and 'refs' in data['routes'][0]) or data.get('version', 0) < 4:
             refresh = True
         elif 'states' not in data:
             st = States()
@@ -316,7 +394,7 @@ def read_osm(pbf: str, cache: str, refresh: bool) -> dict:
     if refresh or not os.path.exists(filtered) or os.path.getmtime(filtered) < os.path.getmtime(pbf):
         log('filtering the extract')
         subprocess.run(['osmium', 'tags-filter', pbf, 'nwr/wikidata', 'nwr/historic', 'nwr/heritage', 'w/name:etymology:wikidata',
-                        'nwr/waterway=river,canal', 'r/route=road', '-o', filtered, '--overwrite'], check=True)
+                        'nwr/waterway=river,canal', 'r/route=road', 'n/place=' + ','.join(TOWN_PLACES), '-o', filtered, '--overwrite'], check=True)
     log('reading the rivers\' relations')
     rr = RiverRelations()
     rr.apply_file(filtered)
@@ -325,10 +403,11 @@ def read_osm(pbf: str, cache: str, refresh: bool) -> dict:
     log('reading sights, streets, rivers, towns')
     rd = Reader(rr.of_way, rr.route_of_way)
     rd.apply_file(filtered, locations=True, idx='flex_mem')
+    log(f'  {rd.link_towns()} towns without an item linked to their boundary\'s, {len(rd.unlinked)} were without')
     st = States()
     st.apply_file(filtered)
     log(f'  {len(rd.sights)} sights, {len(rd.streets)} street ways, {len(rd.rivers)} river ways, {len(rd.towns)} towns; {rss_mb():.0f} MB')
-    data = {'sights': rd.sights, 'streets': rd.streets, 'rivers': rd.rivers, 'riverNames': rr.names, 'towns': rd.towns, 'states': st.states, 'routes': list(rr.routes.values()), 'routeWays': rd.route_ways, 'version': 2,
+    data = {'sights': rd.sights, 'streets': rd.streets, 'rivers': rd.rivers, 'riverNames': rr.names, 'towns': rd.towns, 'states': st.states, 'routes': list(rr.routes.values()), 'routeWays': rd.route_ways, 'version': 4,
             'extractDate': time.strftime('%Y-%m-%d', time.gmtime(os.path.getmtime(pbf)))}
     with gzip.open(path, 'wt', encoding='utf-8') as fh:
         json.dump(data, fh, ensure_ascii=False)

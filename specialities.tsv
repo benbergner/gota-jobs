@@ -1,4 +1,4 @@
-# Germany's protected regional foods, drinks and wines (eAmbrosia, the EU's register: jobs/explore.py specialities()),
+# Germany's and Austria's protected regional foods, drinks and wines (eAmbrosia, the EU's register: jobs/explore.py specialities()),
 # where each comes from: the register has no area, so by hand, from the name and only where it is certain (EXPLORE.md
 # E5.4). `where`: the places, ';' between them, as Wikidata labels them (a town; a district, an administrative region,
 # a state), "Name@Ancestor" where a name is many places'. `on`: town (the town cards of the places named and of the
@@ -6,7 +6,9 @@
 # Weinbrand, Genever, Blutwurz, Bärwurz, Hüttentee), the vague (Elbe-Saale Hopfen, Hasetal, Lausitzer Leinöl spans three
 # states loosely), a former place (Ostpreußischer Bärenfang), single vineyards and the Landweine (overlapping the regions),
 # a part of a town (Stromberg in Oelde, Walbeck in Geldern), the Mittelrhein (its districts mostly not wine land), the
-# Insel Reichenau's four (its villages not in the data with the municipality's item).
+# Insel Reichenau's four (its villages not in the data with the municipality's item). Austria: left out Austria-wide
+# (Inländerrum, Jagertee, Korn, Pálinka), the unclear (Steinfelder Magenbitter: which Steinfeld), Krems for the Wachau's
+# (only a part of it); its wines by the state areas and Vienna only (the DAC areas overlap the districts).
 # `wiki`: German Wikipedia's article on it, by hand: its own (or its name's redirect), else the kind it is one of
 # (Obatzter, Spätzle, Kirschwasser), none for a mere species or a place (Karpfen, Forelle, Kohl; Greußen); the
 # English article by its language link (jobs/explore.py speciality_wikis).
@@ -141,3 +143,34 @@ EUGI00000004654	Rheinhessen	wine	Landkreis Mainz-Bingen;Landkreis Alzey-Worms;Ma
 EUGI00000004655	Saale-Unstrut	wine	Burgenlandkreis;Saalekreis	Saale-Unstrut (Weinanbaugebiet)
 EUGI00000004665	Sachsen	wine	Landkreis Meißen;Dresden	Sachsen (Weinanbaugebiet)
 EUGI00000004656	Württemberg	wine	Regierungsbezirk Stuttgart	Württemberg (Weinanbaugebiet)
+EUGI00000017177	Ennstaler Steirerkas	town	Bezirk Liezen	Steirerkäse
+EUGI00000013365	Gailtaler Almkäse	town	Bezirk Hermagor	Alpkäse
+EUGI00000013503	Gailtaler Speck	town	Bezirk Hermagor	Gailtaler Speck
+EUGI00000018658	Lesachtaler Brot	town	Lesachtal	
+EUGI00000013369	Marchfeldspargel	town	Bezirk Gänserndorf	Gemüsespargel
+EUGI00000014529	Pöllauer Hirschbirne	town	Pöllau;Pöllauberg	
+EUGI00000013370	Waldviertler Graumohn	town	Bezirk Gmünd;Bezirk Horn;Bezirk Waidhofen an der Thaya;Bezirk Zwettl	
+EUGI00000013371	Wachauer Marille	town	Spitz@Niederösterreich;Weißenkirchen in der Wachau@Niederösterreich;Dürnstein@Niederösterreich;Rossatz-Arnsdorf@Niederösterreich;Mautern an der Donau@Niederösterreich;Aggsbach@Niederösterreich;Schönbühel-Aggsbach@Niederösterreich;Emmersdorf an der Donau@Niederösterreich	Wachauer Marille
+EUGI00000015335	Wachauer Marillenbrand	town	Spitz@Niederösterreich;Weißenkirchen in der Wachau@Niederösterreich;Dürnstein@Niederösterreich;Rossatz-Arnsdorf@Niederösterreich;Mautern an der Donau@Niederösterreich;Aggsbach@Niederösterreich;Schönbühel-Aggsbach@Niederösterreich;Emmersdorf an der Donau@Niederösterreich	Marillenschnaps
+EUGI00000014226	Wachauer Marillenlikör	town	Spitz@Niederösterreich;Weißenkirchen in der Wachau@Niederösterreich;Dürnstein@Niederösterreich;Rossatz-Arnsdorf@Niederösterreich;Mautern an der Donau@Niederösterreich;Aggsbach@Niederösterreich;Schönbühel-Aggsbach@Niederösterreich;Emmersdorf an der Donau@Niederösterreich	Likör
+EUGI00000015334	Wachauer Weinbrand	town	Spitz@Niederösterreich;Weißenkirchen in der Wachau@Niederösterreich;Dürnstein@Niederösterreich;Rossatz-Arnsdorf@Niederösterreich;Mautern an der Donau@Niederösterreich;Aggsbach@Niederösterreich;Schönbühel-Aggsbach@Niederösterreich;Emmersdorf an der Donau@Niederösterreich	Weinbrand
+EUGI00000015336	Mariazeller Magenlikör	town	Mariazell	Magenbitter
+EUGI00000016589	Osttiroler Pregler	town	Bezirk Lienz	Pregler
+EUGI00000015918	Steirische Käferbohne	state	Steiermark	
+EUGI00000013554	Steirischer Kren	state	Steiermark	Meerrettich
+EUGI00000013368	Steirisches Kürbiskernöl	state	Steiermark	Kürbiskernöl
+EUGI00000013367	Tiroler Almkäse	state	Tirol	Alpkäse
+EUGI00000013363	Tiroler Bergkäse	state	Tirol	Bergkäse
+EUGI00000013366	Tiroler Graukäse	state	Tirol	Tiroler Graukäse
+EUGI00000013361	Tiroler Speck	state	Tirol	Tiroler Speck
+EUGI00000013362	Vorarlberger Alpkäse	state	Vorarlberg	Alpkäse
+EUGI00000013364	Vorarlberger Bergkäse	state	Vorarlberg	Vorarlberger Bergkäse
+EUGI00000005624	Wien	wine	Wien	Weinbau in Wien
+EUGI00000004142	Burgenland	wine	Burgenland	Weinbau in Österreich
+EUGI00000005512	Niederösterreich	wine	Niederösterreich	Weinbau in Österreich
+EUGI00000005521	Steiermark	wine	Steiermark	Weinbau in Österreich
+EUGI00000005505	Kärnten	wine	Kärnten	Weinbau in Österreich
+EUGI00000005515	Oberösterreich	wine	Oberösterreich	Weinbau in Österreich
+EUGI00000005518	Salzburg	wine	Salzburg	Weinbau in Österreich
+EUGI00000005530	Tirol	wine	Tirol	Weinbau in Österreich
+EUGI00000005531	Vorarlberg	wine	Vorarlberg	Weinbau in Österreich
