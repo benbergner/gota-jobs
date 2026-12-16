@@ -22,7 +22,6 @@ import urllib.error
 import urllib.request
 import zlib
 
-import eccodes
 import numpy as np
 
 # The AWS mirror first (no limit on parallel downloads), ECMWF's own server if a file isn't there.
@@ -45,31 +44,45 @@ def log(*a):
     print(time.strftime('%H:%M:%S'), *a, flush=True)
 
 
-def fetch(path: str, byte_range: tuple[int, int] | None = None, tries: int = 10) -> bytes:
-    """A file (or its bytes start..end inclusive), trying the sources in turn and waiting longer each round
-    (the mirror throttles the newest run when everyone fetches it)."""
+def fetch(path: str, byte_range: tuple[int, int] | None = None, patience: float = 600) -> bytes:
+    """A file (or its bytes start..end inclusive), trying the sources in turn and, after each round,
+    waiting longer (to a minute, or the server's Retry-After) for up to `patience` seconds. Both
+    throttle a new run's rush: the mirror with 503 SlowDown, ECMWF with 401 or 429 (2026-12-14 and 15:
+    a run failed on one read of ~700 after ten tries, half a minute). Only a 404 drops a source."""
     sources = list(SOURCES)
-    last: Exception | None = None
-    for attempt in range(tries):
+    errors: dict[str, str] = {}
+    deadline = time.monotonic() + patience
+    attempt = 0
+    while True:
         base = sources[attempt % len(sources)]
+        attempt += 1
         req = urllib.request.Request(f'{base}/{path}', headers={'User-Agent': 'gota-forecast-job'})
         if byte_range:
             req.add_header('Range', f'bytes={byte_range[0]}-{byte_range[1]}')
+        wait = 0.0
         try:
             with urllib.request.urlopen(req, timeout=120) as res:
                 return res.read()
         except urllib.error.HTTPError as e:
-            last = e
+            errors[base] = f'HTTP {e.code}'
             if e.code == 404:
                 sources.remove(base)  # not there
                 if not sources:
                     break
+                attempt -= 1
                 continue
+            try:
+                wait = float(e.headers.get('Retry-After') or 0)
+            except ValueError:
+                pass
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            last = e
-        if attempt % len(sources) == len(sources) - 1:
-            time.sleep(min(30, 2 ** (attempt // len(sources))) * (0.5 + random.random()))
-    raise RuntimeError(f'{path}: {last}')
+            errors[base] = str(e)
+        if attempt % len(sources) == 0:
+            wait = max(wait, min(60, 2 ** (attempt // len(sources))) * (0.5 + random.random()))
+        if time.monotonic() + wait > deadline:
+            break
+        time.sleep(wait)
+    raise RuntimeError(f'{path}: ' + ', '.join(f'{b}: {m}' for b, m in errors.items()))
 
 
 def step_path(run: dt.datetime, step: int, ext: str) -> str:
@@ -81,7 +94,7 @@ def latest_run(now: dt.datetime) -> dt.datetime:
     run = now.replace(minute=0, second=0, microsecond=0, hour=0 if now.hour < 12 else 12)
     for _ in range(6):
         try:
-            fetch(step_path(run, STEPS[-1], 'index'), tries=4)
+            fetch(step_path(run, STEPS[-1], 'index'), patience=120)
             return run
         except RuntimeError:
             run -= dt.timedelta(hours=12)
@@ -100,6 +113,8 @@ def download_step(run: dt.datetime, step: int, params: list[str]) -> dict[str, b
 
 def decode(msg: bytes) -> tuple[np.ndarray, dict]:
     """A GRIB message's values (rows from the north) and its grid."""
+    import eccodes  # here, so the tests import this file without it
+
     gid = eccodes.codes_new_from_message(msg)
     try:
         ni, nj = eccodes.codes_get(gid, 'Ni'), eccodes.codes_get(gid, 'Nj')
