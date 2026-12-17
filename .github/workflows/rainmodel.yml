@@ -1,0 +1,27 @@
+# The rain radar's longer forecast (RADAR.md): DWD's ICON-D2 rain rate, hourly to +48 h, to R2
+# (radar/model.bin) after each run (every 3 hours, complete ~65 minutes after). Started on time by the
+# Worker gota-radar (workflow_dispatch); GitHub's own schedule only as the fallback (it skips runs).
+# A run already published is skipped.
+name: rainmodel
+on:
+  schedule:
+    - cron: '25 1-22/3 * * *'
+  workflow_dispatch:
+concurrency: rainmodel
+jobs:
+  rainmodel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python rainmodel.py --out out --upload
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'world-data' }}

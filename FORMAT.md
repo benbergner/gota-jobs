@@ -319,3 +319,17 @@ for villages, and the district if that is nearer: "Glindow, Werder (Havel)"). `n
 [offset, length] }, split: [prefixes filed one letter further] }`. 2.53 M names, 86 MB (build 202611262121-2).
 
 `pois/index.json`: `{ build, format }`, the build in use, uploaded after its files.
+
+## Rain model: `radar/model.bin`
+
+Written by `rainmodel.py` after each ICON-D2 run (every 3 hours); read by the map (src/radar.ts, RADAR.md)
+after the radar's two-hour nowcast (`radar/now.bin`, the Worker's; its layout in src/radarBundle.ts).
+
+- bytes 0–3 `GRM1`, 4–7 `u32` little-endian: the header's length; the header, JSON:
+  `{ format: 1, model: "ICON-D2", run, bounds: [west, north, east, south], size: [cols, rows], frames: [{ t, o, n }] }`
+  (`t` the frame's time, ISO; `o`, `n` its offset after the header and length).
+- Each frame: `cols × rows` bytes, rows from the north, zlib-deflated. A byte is the rain rate's value:
+  0 dry (under 0.1 mm/h), else `1 + 40 log10(mm/h / 0.1)` rounded, to 255 (1 at 0.1 mm/h, 41 at 1, 81 at 10).
+- The grid: regular in degrees, 0.02°, over 5.4–15.6° E, 47.0–55.3° N (510 × 415). Each pixel the nearest
+  ICON cell's rain + snow + graupel rate (PRR_GSP + PRS_GSP + PRG_GSP).
+- R2 metadata `run` (the run's directory name): a job finding it the latest skips.
