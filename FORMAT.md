@@ -327,7 +327,9 @@ after the radar's two-hour nowcast (`radar/now.bin`, the Worker's; its layout in
 
 - bytes 0–3 `GRM1`, 4–7 `u32` little-endian: the header's length; the header, JSON:
   `{ format: 1, model: "ICON-D2", run, bounds: [west, north, east, south], size: [cols, rows], frames: [{ t, o, n }] }`
-  (`t` the frame's time, ISO; `o`, `n` its offset after the header and length).
+  (`t` the frame's time, ISO; `o`, `n` its offset after the header and length). Frames at 1, 2, 3 h after
+  the run, every 15 minutes from 3:15 to 12 h, then hourly to 48 h (rainmodel.py STEPS); a reader takes
+  their times, not a fixed step.
 - Each frame: `cols × rows` bytes, rows from the north, zlib-deflated. A byte is the rain rate's value:
   0 dry (under 0.1 mm/h), else `1 + 40 log10(mm/h / 0.1)` rounded, to 255 (1 at 0.1 mm/h, 41 at 1, 81 at 10).
 - The grid: regular in degrees, 0.02°, over 5.4–15.6° E, 47.0–55.3° N (510 × 415). Each pixel the nearest

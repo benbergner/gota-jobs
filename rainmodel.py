@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 The rain radar's longer forecast (RADAR.md): DWD's ICON-D2 (2.2 km over Germany, a run every 3 hours to
-+48 h) as hourly frames of rain rate, on a regular grid over Germany, for the map's slider after the
++48 h) as frames of rain rate (every 15 minutes for the hours next, then hourly), on a regular grid over Germany, for the map's slider after the
 radar's two-hour nowcast. One file on R2, radar/model.bin (FORMAT.md), rewritten each run.
 
 Rain rate: the grid-scale rain, snow and graupel rates (PRR_GSP + PRS_GSP + PRG_GSP, kg m-2 s-1, at the
@@ -29,8 +29,11 @@ import numpy as np
 
 BASE = 'https://opendata.dwd.de/weather/nwp/v1/m/icon-d2/p'
 RATES = ['PRR_GSP', 'PRS_GSP', 'PRG_GSP']
-# hourly frames, the run's first 48 hours (the site shows them after the radar's nowcast)
-STEPS = list(range(1, 49))
+# the frames (minutes after the run): every 15 minutes from 3 h to 12 h, hourly else, to 48 h (the
+# user 2026-12-17: "slightly more fine-grained for the upcoming hours"). The site shows them after the
+# radar's nowcast, which ends 3-5 h after the run it's shown with (published ~1.2 h after the run, used
+# 3 h): 15 minutes from there to some 6 h after now. The first hours kept hourly for a site without radar.
+STEPS = [60, 120, 180] + list(range(195, 721, 15)) + list(range(780, 48 * 60 + 1, 60))
 # the grid: Germany and a margin, 0.02° (some 2.2 km north-south, 1.4 east-west)
 WEST, EAST, SOUTH, NORTH, D = 5.4, 15.6, 47.0, 55.3, 0.02
 COLS, ROWS = round((EAST - WEST) / D), round((NORTH - SOUTH) / D)
@@ -71,8 +74,8 @@ def fetch(url: str, patience: float = 300) -> bytes:
     raise RuntimeError(f'{url}: {last}')
 
 
-def step_url(param: str, run: str, step_h: int) -> str:
-    return f'{BASE}/{param}/r/{urllib.parse.quote(run)}/s/PT{step_h:03d}H00M.grib2'
+def step_url(param: str, run: str, step_min: int) -> str:
+    return f'{BASE}/{param}/r/{urllib.parse.quote(run)}/s/PT{step_min // 60:03d}H{step_min % 60:02d}M.grib2'
 
 
 def latest_run() -> str:
@@ -131,7 +134,7 @@ def build(run: str) -> tuple[bytes, dict]:
         frames = list(pool.map(frame, STEPS))
     o, entries = 0, []
     for s, f in zip(STEPS, frames):
-        entries.append({'t': (t0 + dt.timedelta(hours=s)).strftime('%Y-%m-%dT%H:%M:%S.000Z'), 'o': o, 'n': len(f)})
+        entries.append({'t': (t0 + dt.timedelta(minutes=s)).strftime('%Y-%m-%dT%H:%M:%S.000Z'), 'o': o, 'n': len(f)})
         o += len(f)
     header = {'format': 1, 'model': 'ICON-D2', 'run': t0.strftime('%Y-%m-%dT%H:%M:%S.000Z'), 'bounds': [WEST, NORTH, EAST, SOUTH], 'size': [COLS, ROWS], 'frames': entries}
     h = json.dumps(header).encode()
