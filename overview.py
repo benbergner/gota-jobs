@@ -594,10 +594,9 @@ def upload(root: str):
     import concurrent.futures as cf
     import hashlib
 
-    from places import r2_targets
+    from places import each_target
 
-    for s3, bucket in r2_targets():
-        upload_to(root, s3, bucket)
+    each_target(lambda s3, bucket: upload_to(root, s3, bucket))
 
 
 def upload_to(root: str, s3, bucket: str):

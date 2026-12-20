@@ -41,6 +41,28 @@ class Targets(unittest.TestCase):
             with mock.patch.object(forecast, 'r2_targets', lambda b=buckets: [(FakeS3(x), f'b{i}') for i, x in enumerate(b)]):
                 self.assertEqual(forecast.published_run(), want, buckets)
 
+    def test_public_failure_not_fatal(self):
+        """world-public failing (a bad token: 403) is reported; world-data's run decides, its upload goes on."""
+        class Denied(FakeS3):
+            def get_object(self, Bucket, Key):
+                raise RuntimeError('AccessDenied')
+
+        run = '2026-12-20T12:00:00Z'
+        with mock.patch.object(forecast, 'r2_targets', lambda: [(FakeS3(run), 'data'), (Denied(), 'public')]):
+            self.assertEqual(forecast.published_run(), run)
+        with mock.patch.object(forecast, 'r2_targets', lambda: [(Denied(), 'data'), (FakeS3(run), 'public')]):
+            self.assertRaises(RuntimeError, forecast.published_run)
+        done = []
+
+        def do(s3, bucket):
+            if bucket == 'public':
+                raise RuntimeError('AccessDenied')
+            done.append(bucket)
+
+        places.each_target(do, [(None, 'data'), (None, 'public')])
+        self.assertEqual(done, ['data'])
+        self.assertRaises(RuntimeError, places.each_target, do, [(None, 'public'), (None, 'data')])
+
 
 if __name__ == '__main__':
     unittest.main()

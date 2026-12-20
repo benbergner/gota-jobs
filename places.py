@@ -502,10 +502,23 @@ def r2_targets():
     return [t for t in (r2(), r2_public()) if t]
 
 
+def each_target(do, targets=None):
+    """do(s3, bucket) for each bucket (r2_targets): world-data's failure stops the job, world-public's is only
+    reported (a GitHub warning), so a bad public token never holds back what the live site reads now."""
+    targets = r2_targets() if targets is None else targets
+    for i, (s3, bucket) in enumerate(targets):
+        if i == 0:
+            do(s3, bucket)
+            continue
+        try:
+            do(s3, bucket)
+        except Exception as e:  # noqa: BLE001 (any failure of the second bucket: reported, not fatal)
+            print(f'::warning::{bucket}: {type(e).__name__}: {e}', flush=True)
+
+
 def upload(root: str):
     """Everything under <root>/places to each bucket (r2_targets): new and changed files, then the files gone."""
-    for s3, bucket in r2_targets():
-        upload_to(root, s3, bucket)
+    each_target(lambda s3, bucket: upload_to(root, s3, bucket))
 
 
 def upload_to(root: str, s3, bucket: str):

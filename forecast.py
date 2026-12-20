@@ -310,14 +310,14 @@ def r2_targets():
 
 def upload(out_dir: str, run: dt.datetime, meta: dict):
     """The run to each bucket, latest.json after it; the runs before deleted a while later."""
+    from places import each_target
+
     targets = r2_targets()
-    for s3, bucket in targets:
-        upload_to(out_dir, run, meta, s3, bucket)
+    each_target(lambda s3, bucket: upload_to(out_dir, run, meta, s3, bucket), targets)
     # the run before stays while the site may still read it (it reads latest.json once a minute), not
     # till the next job: R2 bills each day's peak (STORAGE.md 2)
     time.sleep(WAIT)
-    for s3, bucket in targets:
-        prune(keep=1, s3=s3, bucket=bucket)
+    each_target(lambda s3, bucket: prune(keep=1, s3=s3, bucket=bucket), targets)
 
 
 def upload_to(out_dir: str, run: dt.datetime, meta: dict, s3, bucket: str):
@@ -351,11 +351,15 @@ def published_run() -> str | None:
     """The run latest.json points at in every bucket (r2_targets), None where they differ or one has none (then the
     run is built and uploaded to all again)."""
     runs = set()
-    for s3, bucket in r2_targets():
+    for i, (s3, bucket) in enumerate(r2_targets()):
         try:
             runs.add(json.loads(s3.get_object(Bucket=bucket, Key=f'{PREFIX}/latest.json')['Body'].read())['run'])
         except s3.exceptions.NoSuchKey:
             return None
+        except Exception as e:  # noqa: BLE001 (world-public unreadable, a bad token: reported, world-data decides)
+            if i == 0:
+                raise
+            print(f'::warning::{bucket}: {type(e).__name__}: {e}', flush=True)
     return runs.pop() if len(runs) == 1 else None
 
 
@@ -370,8 +374,9 @@ def main():
     run = dt.datetime.strptime(a.run, '%Y%m%d%H').replace(tzinfo=dt.timezone.utc) if a.run else latest_run(dt.datetime.now(dt.timezone.utc))
     if a.upload and not a.run and published_run() == run.strftime('%Y-%m-%dT%H:%M:%SZ'):
         log('run', f'{run:%Y-%m-%d %H} UTC is published already')
-        for s3, bucket in r2_targets():
-            prune(keep=1, s3=s3, bucket=bucket)
+        from places import each_target
+
+        each_target(lambda s3, bucket: prune(keep=1, s3=s3, bucket=bucket))
         return
     steps = [s for s in STEPS if s <= a.max_step]
     meta = build(run, a.out, steps, [float(x) for x in a.bbox.split(',')] if a.bbox else None)
