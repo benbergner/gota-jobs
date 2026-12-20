@@ -480,9 +480,35 @@ def r2():
     return s3, os.environ.get('R2_BUCKET', 'world-data')
 
 
+def r2_public():
+    """The public bucket world-public (data.goplayearth.com, SCALE.md 2) as an S3 client and bucket name, if its token is
+    set (R2_PUBLIC_ACCESS_KEY_ID, R2_PUBLIC_SECRET_ACCESS_KEY; R2_PUBLIC_BUCKET, default world-public), else None."""
+    if not os.environ.get('R2_PUBLIC_ACCESS_KEY_ID'):
+        return None
+    import boto3
+
+    s3 = boto3.client(
+        's3',
+        endpoint_url=f'https://{os.environ["R2_ACCOUNT_ID"]}.r2.cloudflarestorage.com',
+        aws_access_key_id=os.environ['R2_PUBLIC_ACCESS_KEY_ID'],
+        aws_secret_access_key=os.environ['R2_PUBLIC_SECRET_ACCESS_KEY'],
+        region_name='auto',
+    )
+    return s3, os.environ.get('R2_PUBLIC_BUCKET', 'world-public')
+
+
+def r2_targets():
+    """Where the jobs write: world-data, and world-public too where its token is set (while the site moves to it)."""
+    return [t for t in (r2(), r2_public()) if t]
+
+
 def upload(root: str):
-    """Everything under <root>/places to R2: new and changed files, then the files gone."""
-    s3, bucket = r2()
+    """Everything under <root>/places to each bucket (r2_targets): new and changed files, then the files gone."""
+    for s3, bucket in r2_targets():
+        upload_to(root, s3, bucket)
+
+
+def upload_to(root: str, s3, bucket: str):
 
     existing = {}
     for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix='places/'):
@@ -508,7 +534,7 @@ def upload(root: str):
     gone = [k for k in existing if k not in local and not k.startswith('places/overview/')]
     for i in range(0, len(gone), 1000):
         s3.delete_objects(Bucket=bucket, Delete={'Objects': [{'Key': k} for k in gone[i : i + 1000]]})
-    log('uploaded', n, 'changed of', len(local), 'deleted', len(gone))
+    log(bucket, 'uploaded', n, 'changed of', len(local), 'deleted', len(gone))
 
 
 if __name__ == '__main__':

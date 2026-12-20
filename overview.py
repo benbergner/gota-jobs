@@ -594,9 +594,16 @@ def upload(root: str):
     import concurrent.futures as cf
     import hashlib
 
-    from places import r2
+    from places import r2_targets
 
-    s3, bucket = r2()
+    for s3, bucket in r2_targets():
+        upload_to(root, s3, bucket)
+
+
+def upload_to(root: str, s3, bucket: str):
+    import concurrent.futures as cf
+    import hashlib
+
     existing = {}
     for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix='places/overview/'):
         for o in page.get('Contents', []):
@@ -619,7 +626,7 @@ def upload(root: str):
     gone = [k for k in existing if k not in local]
     for i in range(0, len(gone), 1000):
         s3.delete_objects(Bucket=bucket, Delete={'Objects': [{'Key': k} for k in gone[i : i + 1000]]})
-    log('uploaded', n, 'changed of', len(local), 'deleted', len(gone))
+    log(bucket, 'uploaded', n, 'changed of', len(local), 'deleted', len(gone))
 
 
 if __name__ == '__main__':

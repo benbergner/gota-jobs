@@ -301,27 +301,42 @@ def r2():
     return s3, os.environ.get('R2_BUCKET', 'world-data')
 
 
+def r2_targets():
+    """world-data, and world-public too where its token is set (places.py r2_public, SCALE.md 2)."""
+    from places import r2_public
+
+    return [t for t in (r2(), r2_public()) if t]
+
+
 def upload(out_dir: str, run: dt.datetime, meta: dict):
+    """The run to each bucket, latest.json after it; the runs before deleted a while later."""
+    targets = r2_targets()
+    for s3, bucket in targets:
+        upload_to(out_dir, run, meta, s3, bucket)
+    # the run before stays while the site may still read it (it reads latest.json once a minute), not
+    # till the next job: R2 bills each day's peak (STORAGE.md 2)
+    time.sleep(WAIT)
+    for s3, bucket in targets:
+        prune(keep=1, s3=s3, bucket=bucket)
+
+
+def upload_to(out_dir: str, run: dt.datetime, meta: dict, s3, bucket: str):
     from boto3.s3.transfer import TransferConfig
 
-    s3, bucket = r2()
     key = f'{PREFIX}/{run:%Y%m%d%H}/'
     config = TransferConfig(multipart_threshold=64 * 2**20, multipart_chunksize=128 * 2**20, max_concurrency=8)
     for name, ctype in [('cells.bin', 'application/octet-stream'), ('blocks.bin', 'application/octet-stream'), ('forecast.bin', 'application/octet-stream'), ('meta.json', 'application/json')]:
         s3.upload_file(os.path.join(out_dir, name), bucket, key + name, ExtraArgs={'ContentType': ctype, 'CacheControl': 'public, max-age=31536000, immutable'}, Config=config)
-        log('uploaded', key + name)
+        log(bucket, 'uploaded', key + name)
     latest = {'path': key, **meta}
     s3.put_object(Bucket=bucket, Key=f'{PREFIX}/latest.json', Body=json.dumps(latest).encode(), ContentType='application/json', CacheControl='public, max-age=300')
-    log('latest ->', key)
-    # the run before stays while the site may still read it (it reads latest.json once a minute), not
-    # till the next job: R2 bills each day's peak (STORAGE.md 2)
-    time.sleep(WAIT)
-    prune(keep=1)
+    log(bucket, 'latest ->', key)
 
 
-def prune(keep: int):
+def prune(keep: int, s3=None, bucket: str | None = None):
     """Deletes all runs but the one latest.json points at and, with keep=2, the newest other."""
-    s3, bucket = r2()
+    if s3 is None:
+        s3, bucket = r2()
     current = json.loads(s3.get_object(Bucket=bucket, Key=f'{PREFIX}/latest.json')['Body'].read())['path']
     runs = sorted(p['Prefix'] for p in s3.list_objects_v2(Bucket=bucket, Prefix=f'{PREFIX}/', Delimiter='/').get('CommonPrefixes', []))
     others = [r for r in runs if r != current]
@@ -333,12 +348,15 @@ def prune(keep: int):
 
 
 def published_run() -> str | None:
-    """The run latest.json on R2 points at."""
-    s3, bucket = r2()
-    try:
-        return json.loads(s3.get_object(Bucket=bucket, Key=f'{PREFIX}/latest.json')['Body'].read())['run']
-    except s3.exceptions.NoSuchKey:
-        return None
+    """The run latest.json points at in every bucket (r2_targets), None where they differ or one has none (then the
+    run is built and uploaded to all again)."""
+    runs = set()
+    for s3, bucket in r2_targets():
+        try:
+            runs.add(json.loads(s3.get_object(Bucket=bucket, Key=f'{PREFIX}/latest.json')['Body'].read())['run'])
+        except s3.exceptions.NoSuchKey:
+            return None
+    return runs.pop() if len(runs) == 1 else None
 
 
 def main():
@@ -352,7 +370,8 @@ def main():
     run = dt.datetime.strptime(a.run, '%Y%m%d%H').replace(tzinfo=dt.timezone.utc) if a.run else latest_run(dt.datetime.now(dt.timezone.utc))
     if a.upload and not a.run and published_run() == run.strftime('%Y-%m-%dT%H:%M:%SZ'):
         log('run', f'{run:%Y-%m-%d %H} UTC is published already')
-        prune(keep=1)
+        for s3, bucket in r2_targets():
+            prune(keep=1, s3=s3, bucket=bucket)
         return
     steps = [s for s in STEPS if s <= a.max_step]
     meta = build(run, a.out, steps, [float(x) for x in a.bbox.split(',')] if a.bbox else None)
