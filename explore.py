@@ -14,6 +14,10 @@ and with --out the site's files (jobs/FORMAT.md, "Exploring"):
 
   python explore.py --pbf ../.cache/tiles/europe_germany.osm.pbf --report out/explore
   python explore.py --pbf ... --report out/explore --out ../public/data
+  python explore.py --pbf ../.cache/tiles/europe_ch-li.osm.pbf --report out/ch/explore --out ../public/data \
+    --merge ../public/data/explore/<published build> --countries CH,LI \
+    --outlines ../.cache/countries/ch/search/regions.jsonl --covered ../.cache/published-search/regions.json
+                one country group's build merged into the published one (jobs/countrymerge.py)
 
 The extract is cut down first with `osmium tags-filter` (cache/explore-filtered.osm.pbf, ~350 MB, ~1 min)
 and read once into cache/explore-osm.json.gz; the Wikidata items, the articles' sentences and the images'
@@ -41,11 +45,14 @@ import zipfile
 import osmium
 from PIL import Image, ImageDraw
 
+import countrymerge
 from discover import qid, sitelinks
 import numpy as np
-from routes import dist_m, encode, log, rss_mb, simplify, tile_xy
+from routes import E5, dist_m, encode, log, rss_mb, simplify, tile_xy
 
 USER_AGENT = 'GoPlayEarth-explore/0.1 (https://goplayearth.com)'
+# the extract's own caches (read_osm, plants): '' for the whole build, '-<extract>' for one country group's (--merge)
+EXTRACT_TAG = ''
 WD_API = 'https://www.wikidata.org/w/api.php?'
 LANGS = ('de', 'en')
 # the site's files: one per map tile of this zoom (z10: ~25 × 16 km in Germany), a few a drive
@@ -361,8 +368,14 @@ class RiverRelations(osmium.SimpleHandler):
                 self.of_way.setdefault(m.ref, q)
 
 
+# the game's countries (src/country.ts), and those without states: the country stands in for its state (search/regions.json)
+GAME_COUNTRIES = ('DE', 'AT', 'CH', 'LI')
+NO_STATES = ('LI',)
+
+
 class States(osmium.SimpleHandler):
-    """The game's countries' states (admin level 4, ISO 3166-2 DE-…, AT-…; COUNTRIES.md): their names as the game's regions have them, and items."""
+    """The game's countries' states (admin level 4, ISO 3166-2 DE-…, AT-…, CH-…; a country without states, Liechtenstein, as
+    its own; COUNTRIES.md): their names as the game's regions have them, and items."""
 
     def __init__(self):
         super().__init__()
@@ -370,14 +383,17 @@ class States(osmium.SimpleHandler):
 
     def relation(self, r):
         t = r.tags
-        if t.get('boundary') == 'administrative' and t.get('admin_level') == '4' and t.get('ISO3166-2', '').startswith(('DE-', 'AT-')) and qid(t):
-            self.states.append({'name': t.get('name', ''), 'q': qid(t)})
+        if t.get('boundary') != 'administrative' or not qid(t):
+            return
+        iso = t.get('ISO3166-2', '') if t.get('admin_level') == '4' else t.get('ISO3166-1', '') if t.get('admin_level') == '2' else ''
+        if (t.get('admin_level') == '4' and iso.split('-')[0] in GAME_COUNTRIES and '-' in iso) or (t.get('admin_level') == '2' and iso in NO_STATES):
+            self.states.append({'name': t.get('name', ''), 'q': qid(t), 'iso': iso})
 
 
 def read_osm(pbf: str, cache: str, refresh: bool) -> dict:
     """What the extract has (cached in cache/explore-osm.json.gz, read again when the extract is newer)."""
-    path = os.path.join(cache, 'explore-osm.json.gz')
-    filtered = os.path.join(cache, 'explore-filtered.osm.pbf')
+    path = os.path.join(cache, f'explore-osm{EXTRACT_TAG}.json.gz')
+    filtered = os.path.join(cache, f'explore-filtered{EXTRACT_TAG}.osm.pbf')
     if not refresh and os.path.exists(path) and os.path.getmtime(path) > os.path.getmtime(pbf):
         with gzip.open(path, 'rt', encoding='utf-8') as fh:
             data = json.load(fh)
@@ -587,9 +603,9 @@ def wdqs(query: str, retries: int = 10) -> list[dict]:
 
 qof = lambda uri: uri.rsplit('/', 1)[-1]
 
-# Germany's and Austria's box (COUNTRIES.md), in 0.5° squares asked for one by one (a few thousand items each
-# at most; on Germany's old box's grid: its squares' caches used again)
-GEO_BOX = (5.8, 46.2, 17.3, 55.1)
+# the game's countries' box (COUNTRIES.md: Germany, Austria, Switzerland down to Ticino's 45.8°), in 0.5° squares asked
+# for one by one (a few thousand items each at most; on Germany's old box's grid: its squares' caches used again)
+GEO_BOX = (5.8, 45.7, 17.3, 55.1)
 GEO_STEP = 0.5
 
 
@@ -717,7 +733,7 @@ def specialities(cache: str) -> list[dict]:
         with urllib.request.urlopen(urllib.request.Request(EAMBROSIA, headers={'User-Agent': USER_AGENT}), timeout=600) as res:
             data = json.load(res)
         with open(path, 'w', encoding='utf-8') as fh:
-            json.dump([g for g in data if {'DE', 'AT'} & set(g.get('countries') or [])], fh, ensure_ascii=False)
+            json.dump([g for g in data if set(GAME_COUNTRIES) & set(g.get('countries') or [])], fh, ensure_ascii=False)
     with open(path, encoding='utf-8') as fh:
         reg = {g['giIdentifier']: g for g in json.load(fh)}
     out = []
@@ -1206,11 +1222,11 @@ class Plants(osmium.SimpleHandler):
 
 def plants(pbf: str, cache: str) -> list[dict]:
     """The orchards and vineyards (cached in cache/explore-plants.json.gz, read again when the extract is newer)."""
-    path = os.path.join(cache, 'explore-plants.json.gz')
+    path = os.path.join(cache, f'explore-plants{EXTRACT_TAG}.json.gz')
     if os.path.exists(path) and os.path.getmtime(path) > os.path.getmtime(pbf):
         with gzip.open(path, 'rt', encoding='utf-8') as fh:
             return json.load(fh)
-    filtered = os.path.join(cache, 'explore-plants.osm.pbf')
+    filtered = os.path.join(cache, f'explore-plants{EXTRACT_TAG}.osm.pbf')
     log('  plants: filtering the extract')
     subprocess.run(['osmium', 'tags-filter', pbf, 'wr/landuse=orchard,vineyard', '-o', filtered, '--overwrite'], check=True)
     h = Plants()
@@ -1407,12 +1423,12 @@ def wv_listings(path: str, lang: str, tables: dict) -> list[dict]:
 
 
 def wikivoyage(folder: str, cache: str) -> tuple[dict[str, list[dict]], dict]:
-    """Each language's listings (cached in cache/explore-wikivoyage3-<lang>.json.gz, read again when the dump is newer), and the tables."""
+    """Each language's listings (cached in cache/explore-wikivoyage4-<lang>.json.gz, read again when the dump is newer), and the tables."""
     tables = wv_tables(folder)
     out = {}
     for lang in LANGS:
         dump = os.path.join(folder, f'{lang}.xml.bz2')
-        path = os.path.join(cache, f'explore-wikivoyage3-{lang}.json.gz')
+        path = os.path.join(cache, f'explore-wikivoyage4-{lang}.json.gz')
         if os.path.exists(path) and (not os.path.exists(dump) or os.path.getmtime(path) > os.path.getmtime(dump)):
             with gzip.open(path, 'rt', encoding='utf-8') as fh:
                 out[lang] = json.load(fh)
@@ -1770,6 +1786,92 @@ def sight_record(s: dict, f: int, it: dict | None, refs: dict, texts: dict, cred
     return {k: v for k, v in r.items() if v is not None}
 
 
+# One country group's build merged into the published one (--merge, jobs/countrymerge.py): per cell, what has a position
+# from the published build outside the new countries and from this extract inside them (or where the published build
+# has no state: France, Italy); what's keyed (rivers' and roads' names, people, streets) from both. The German-only layers
+# (census, geology, the ice ages' lines) stay the published build's.
+OLD_ONLY = ('census', 'geology', 'ice')
+LINES = ('rivers', 'roads', 'plants')
+
+
+def merged_cells(old_dir: str, new_cells: dict, merge, counts) -> dict:
+    def at(kind, it):
+        if kind in LINES:
+            return it['line'][1] / E5, it['line'][0] / E5
+        if kind == 'days':
+            return None
+        return it.get('lat'), it.get('lon')
+
+    def keep(kind, it, old):
+        p = at(kind, it)
+        if not p or p[0] is None:
+            return True
+        return merge.keep_old(*p) if old else merge.keep_new(*p)
+
+    def ident(kind, it):
+        if kind == 'sights':
+            return it.get('id') or it.get('q')
+        if kind == 'towns':
+            return it.get('q') or (it.get('n'), it.get('lat'), it.get('lon'))
+        return json.dumps(it, sort_keys=True, ensure_ascii=False)
+
+    out = {}
+    old_files = os.listdir(os.path.join(old_dir, 'cell'))
+    keys = {f[:-len('.json.gz')] for f in old_files} | set(new_cells)
+    for k in sorted(keys):
+        f = os.path.join(old_dir, 'cell', f'{k}.json.gz')
+        old = json.loads(gzip.decompress(open(f, 'rb').read())) if os.path.exists(f) else {}
+        new = {kk: v for kk, v in (new_cells.get(k) or {}).items() if v}
+        c = {}
+        for kind in set(old) | set(new):
+            o, n = old.get(kind), new.get(kind)
+            if kind in OLD_ONLY:
+                if o:
+                    c[kind] = o
+            elif isinstance(o or n, list):
+                items, seen = [], set()
+                for src, is_old in ((o or [], True), (n or [], False)):
+                    for it in src:
+                        if not isinstance(it, dict) or not keep(kind, it, is_old):
+                            continue
+                        # (the published build's as they were; the new extract's but those it already has)
+                        i = ident(kind, it)
+                        if is_old or i not in seen:
+                            seen.add(i)
+                            items.append(it)
+                if kind in ('sights',):
+                    items.sort(key=lambda it: -it.get('f', 0))
+                if items:
+                    c[kind] = items
+            elif isinstance(o or n, dict):
+                d = dict(o or {})
+                for kk, v in (n or {}).items():
+                    if kk not in d:
+                        d[kk] = v
+                    elif isinstance(v, list) and isinstance(d[kk], list):
+                        d[kk] = d[kk] + [x for x in v if x not in d[kk]]
+                if d:
+                    c[kind] = d
+        if c:
+            out[k] = c
+            counts['merged cells'] += bool(old) and bool(new)
+    return out
+
+
+def merged_index(old: dict, new: dict, cells: dict) -> dict:
+    """the published index with this extract's states, cities and Wikivoyage types added, the cells the merged ones"""
+    cities = {c[0]: c for c in old.get('cities', [])}
+    for c in new.get('cities', []):
+        cities.setdefault(c[0], c)
+    counts = dict(old.get('counts', {}))
+    for k, v in new.get('counts', {}).items():
+        counts[k] = counts.get(k, 0) + v if isinstance(v, (int, float)) else v
+    return {**new, 'states': {**old.get('states', {}), **new['states']}, 'wvTypes': {**old.get('wvTypes', {}), **new.get('wvTypes', {})},
+            'wvSub': {**old.get('wvSub', {}), **new.get('wvSub', {})}, 'cities': sorted(cities.values(), key=lambda c: -(c[3] or 0)),
+            'extract': f"{old.get('extract')}+{new.get('extract')}", 'extractDate': min(old.get('extractDate') or '9', new.get('extractDate') or '9'),
+            'cells': sorted(cells), 'counts': counts}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--pbf', required=True)
@@ -1783,7 +1885,13 @@ def main():
                     help="the BGR's GÜK250 shapefiles (download.bgr.de/bgr/geologie/GUEK250/shp/GUEK250.zip, unzipped)")
     ap.add_argument('--wikivoyage', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.cache', 'wikivoyage'),
                     help="Wikivoyage's dumps as de.xml.bz2 and en.xml.bz2 (dumps.wikimedia.org/<lang>wikivoyage/latest/<lang>wikivoyage-latest-pages-articles.xml.bz2)")
+    countrymerge.add_args(ap)
     a = ap.parse_args()
+    merge = countrymerge.from_args(a)
+    global EXTRACT_TAG
+    if merge:
+        EXTRACT_TAG = '-' + os.path.basename(a.pbf).split('.')[0]
+    mine = {c.strip().upper() for c in (a.countries or '').split(',') if c.strip()}
     t0 = time.time()
     os.makedirs(a.report, exist_ok=True)
     osm = read_osm(a.pbf, a.cache, a.refresh)
@@ -1833,6 +1941,12 @@ def main():
 
     # E3: beyond OSM (the items with a coordinate that no OSM feature carries) and born here
     geo = geo_items(a.cache)
+    if merge:
+        # (one country group's build: only its own items, the published build has the rest)
+        # (and near them: within 0.1° of their outlines' box, not France's or Poland's whole share of the box)
+        rows, cols = [r for r, _ in merge.mine.cells], [c for _, c in merge.mine.cells]
+        s0, s1, w0, w1 = min(rows) * countrymerge.RES - 0.1, (max(rows) + 1) * countrymerge.RES + 0.1, min(cols) * countrymerge.RES - 0.1, (max(cols) + 1) * countrymerge.RES + 0.1
+        geo = {q: v for q, v in geo.items() if s0 < v[0] < s1 and w0 < v[1] < w1 and merge.keep_new(v[0], v[1])}
     known = qs | town_qs | street_qs | river_qs | state_qs
     blinks = sitelinks({q for q in geo if q not in known}, os.path.join(a.cache, 'wikidata-sitelinks.tsv'))
     beyond_q = {q for q in geo if q not in known and blinks.get(q, 0) > 0}
@@ -2196,7 +2310,14 @@ def main():
     if a.out:
         build = time.strftime('%Y%m%d%H%M')
         root = os.path.join(a.out, 'explore')
-        if os.path.isdir(root):
+        old_index = None
+        if merge:
+            # (the published build's cells and index, merged: its folder kept, removed once the new one is uploaded)
+            old_index = json.load(open(os.path.join(os.path.dirname(os.path.abspath(a.merge)), 'index.json'), encoding='utf-8'))
+            if old_index['build'] != os.path.basename(os.path.abspath(a.merge)):
+                raise SystemExit(f'--merge {a.merge}: the index names build {old_index["build"]}')
+            cells = merged_cells(a.merge, cells, merge, counts)
+        elif os.path.isdir(root):
             shutil.rmtree(root)
         os.makedirs(os.path.join(root, build, 'cell'))
         for k, c in cells.items():
@@ -2205,7 +2326,7 @@ def main():
                 fh.write(gzip.compress(json.dumps(c, ensure_ascii=False, separators=(',', ':')).encode(), 9))
         states = {t['name']: {k: v for k, v in (('q', t['q']), ('pop', (facts.get(t['q']) or {}).get('pop')), ('d', both((facts.get(t['q']) or {}).get('d'))),
                                                 ('capital', label(((facts.get(t['q']) or {}).get('capital') or [None])[0])), ('sp', specs.get(t['q']) or None)) if v}
-                  for t in osm['states'] if t['name']}
+                  for t in osm['states'] if t['name'] and (not merge or t.get('iso', '').split('-')[0] in mine)}
         # the big cities, for the distances (E3.4)
         cities = sorted(([t['name'], round(t['lat'], 4), round(t['lon'], 4), (facts.get(t['q']) or {}).get('pop')] for t in osm['towns']
                          if t['place'] == 'city' and ((facts.get(t['q']) or {}).get('pop') or 0) >= 100000), key=lambda c: -c[3])
@@ -2220,9 +2341,11 @@ def main():
         index = {'format': FORMAT, 'build': build, 'states': states, 'wvTypes': wv_types, 'wvSub': wv_subs, 'cities': cities, 'extract': os.path.basename(a.pbf), 'extractDate': osm['extractDate'],
                  'cellZoom': CELL_ZOOM, 'cells': sorted(cells), 'counts': dict(counts),
                  'attribution': '© OpenStreetMap contributors (ODbL); Wikidata (CC0); Wikipedia (CC BY-SA 4.0); Wikivoyage (CC BY-SA); Wikimedia Commons; © Statistisches Bundesamt (Destatis), Zensus 2022 (dl-de/by-2-0); GÜK250 © BGR, Hannover (GeoNutzV), verändert; eAmbrosia © European Union (Commission reuse notice)'}
+        if old_index:
+            index = merged_index(old_index, index, cells)
         with open(os.path.join(root, 'index.json'), 'w', encoding='utf-8') as fh:
             json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
-        log(f'wrote {root}/{build}: {len(cells)} cells')
+        log(f'wrote {root}/{build}: {len(cells)} cells, {len(index["states"])} states')
     log(f'done in {time.time() - t0:.0f} s')
 
 
