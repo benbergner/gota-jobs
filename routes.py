@@ -16,6 +16,7 @@ and into --report, to look over: routes-places.txt (the routes near a few test p
 routes-dropped.tsv (what's left out and why).
 
   python routes.py --pbf ../.cache/tiles/europe_germany.osm.pbf --out ../public/data
+  python routes.py --pbf ../.cache/tiles/europe_ch-li.osm.pbf --out ../public/data --countries CH,LI   (one country group's build)
 
 Three passes over the extract: the route relations, then only their member ways, then only those ways'
 nodes, each filtered by ID in C++ (a location index of all nodes, filled and looked up for every way,
@@ -31,6 +32,7 @@ import io
 import json
 import math
 import os
+import subprocess
 import re
 import resource
 import shutil
@@ -512,6 +514,7 @@ def main():
     ap.add_argument('--out', default='out', help='writes <out>/routes/ (../public/data for the dev server)')
     ap.add_argument('--cache', default='cache', help='terrain tiles are kept here')
     ap.add_argument('--report', default='out', help='routes-places.txt and routes-dropped.tsv go here')
+    ap.add_argument('--countries', help='CH,LI: one country group\'s build, added to the published index (scripts/compose-index.ts)')
     args = ap.parse_args()
     os.makedirs(args.report, exist_ok=True)
     t0 = time.time()
@@ -792,12 +795,17 @@ def main():
     index = {'build': build, 'extract': os.path.basename(args.pbf), 'extractDate': extract_date, 'cellZoom': CELL_ZOOM,
              'detailShards': DETAIL_SHARDS, 'cells': sorted(f'{x}/{y}' for x, y in cells), 'counts': dict(counts),
              'attribution': '© OpenStreetMap contributors (ODbL); elevation: AWS Terrain Tiles'}
-    with open(os.path.join(root, 'index.json'), 'w') as fh:
-        json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
-        fh.write('\n')
-    for name in os.listdir(root):
-        if name not in (build, 'index.json'):
-            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+    if args.countries:
+        # one country group's build (SWITZERLAND.md 5): added to the published index, the other countries' builds kept
+        subprocess.run(['npx', 'tsx', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts', 'compose-index.ts'), root,
+                        json.dumps(index, ensure_ascii=False), args.countries.upper()], check=True)
+    else:
+        with open(os.path.join(root, 'index.json'), 'w') as fh:
+            json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
+            fh.write('\n')
+        for name in os.listdir(root):
+            if name not in (build, 'index.json'):
+                shutil.rmtree(os.path.join(root, name), ignore_errors=True)
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(os.path.join(root, build)) for f in fs)
     log(f'  {len(built)} routes {dict(counts)}, {len(cells)} cells, {size / 2 ** 20:.0f} MB in {root}/{build}')
 

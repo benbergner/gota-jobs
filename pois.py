@@ -20,6 +20,9 @@ Germany. Trees (near-only rows) left out: the tree layer has them. Writes, under
 The extract is cut down first (osmium tags-filter, to the keys the listed presets start with; ~2 min), then
 read once with pyosmium (areas assembled: ~15 min).
   python pois.py --names-only --out out   the names pack (and meta.json) again from the build's p/ files
+  python pois.py --extract ../.cache/tiles/europe_ch-li.osm.pbf --out ../public/data --merge ../public/data/pois/<build>
+      --countries CH,LI --outlines ../.cache/countries/ch/search/regions.jsonl --covered ../.cache/published-search/regions.json
+                                           one country group's extract into the published build (jobs/countrymerge.py)
 """
 import argparse
 import collections
@@ -33,6 +36,9 @@ import time
 import unicodedata
 
 import osmium
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # (python -I leaves the script's folder out)
+import countrymerge  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEOM = {'point': 1, 'vertex': 2, 'line': 4, 'area': 8, 'relation': 16}
@@ -338,7 +344,9 @@ def main():
     ap.add_argument('--cache', default=os.path.join(ROOT, 'jobs', 'cache'))
     ap.add_argument('--towns', default=os.path.join(ROOT, '.cache', 'tiles', 'search', 'places.tsv'))
     ap.add_argument('--names-only', action='store_true')
+    countrymerge.add_args(ap)
     args = ap.parse_args()
+    merge = countrymerge.from_args(args)
     presets, rows = load_table()
     towns = Towns(args.towns) if os.path.exists(args.towns) else None
     if not towns:
@@ -374,6 +382,16 @@ def main():
     r.apply_file(filtered, locations=True, idx='flex_mem')
     places = r.places
     print(f'read in {time.time() - t:.0f} s: {r.seen} tagged, {len(places)} places', flush=True)
+    if merge:
+        # one country group's extract (SWITZERLAND.md 5): the published build's places but inside its countries, and
+        # its own but where the published build has them (its strip of the neighbours); rows by id (the table moves on)
+        old_meta = json.load(open(os.path.join(args.merge, 'meta.json')))
+        now = {x['id']: i for i, x in enumerate(rows)}
+        old_row = {i: now.get(rid) for i, rid in enumerate(old_meta['rows'])}
+        old = [(old_row[r], la, lo, n, o) for r, la, lo, n, o in read_cells(args.merge, old_meta) if old_row[r] is not None and merge.keep_old(la, lo)]
+        new = [p for p in places if merge.keep_new(p[1], p[2])]
+        print(f"merged with {args.merge}: {len(old)} of its {old_meta['places']} places, {len(new)} of this extract's {len(places)}", flush=True)
+        places = old + new
 
     out = os.path.join(args.out, 'pois', build)
     sizes = collections.Counter()

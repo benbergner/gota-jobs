@@ -15,6 +15,10 @@ kept. Writes into --report:
 
   python discover.py --pbf ../.cache/tiles/europe_germany.osm.pbf --report out/discover
   python discover.py --pbf ... --report out/discover --out ../public/data   # and the site's files (FORMAT.md)
+  python discover.py --pbf ../.cache/tiles/europe_ch-li.osm.pbf --report out/ch/discover --out ../public/data \
+      --countries CH,LI --merge ../public/data/discover/<published build> \
+      --outlines ../.cache/countries/ch/search/regions.jsonl --covered ../.cache/published-search/regions.json
+      # one country group's spots into the published build's (countrymerge.py): a new build of all
 
 The articles are counted with the Wikidata API; with the Query Service, the items a `wikidata` tag
 points at by mistake are found (no coordinates: a concept; labels unlike the OSM name: often the town).
@@ -46,15 +50,36 @@ import numpy as np
 import osmium
 from PIL import Image, ImageDraw
 
+import countrymerge
 from routes import R, Terrain, dist_m, log, rss_mb, tile_xy, TERRAIN_ZOOM
 
-# the game's countries (GeoNames' codes: the towns near the spots)
+# the game's countries of this extract (GeoNames' codes: the towns near the spots; --countries for one country group's
+# build, SWITZERLAND.md 5)
 COUNTRIES = ('DE', 'AT')
-# the raster over Germany and Austria (COUNTRIES.md): 100 m pixels, flat around 51° N
+# the raster over Germany and Austria (COUNTRIES.md): 100 m pixels, flat around 51° N; with --countries the extract's
+# own box (set_box)
 LON0, LAT0, LON1, LAT1 = 5.5, 55.2, 17.3, 46.3
 KY = 111320 / 100
 KX = KY * math.cos(math.radians(51))
 W, H = int((LON1 - LON0) * KX) + 1, int((LAT0 - LAT1) * KY) + 1
+
+
+def set_box(pbf, mask=None):
+    """the rasters over the extract's box (its header's; one merged by osmium has none: the countries' outlines' then,
+    `mask`) rather than Germany and Austria's"""
+    global LON0, LAT0, LON1, LAT1, W, H
+    reader = osmium.io.Reader(pbf, osmium.osm.osm_entity_bits.NOTHING)
+    box = reader.header().box()
+    reader.close()
+    if box.valid():
+        w, s, e, n = box.bottom_left.lon, box.bottom_left.lat, box.top_right.lon, box.top_right.lat
+    elif mask and mask.cells:
+        rows, cols = [c[0] for c in mask.cells], [c[1] for c in mask.cells]
+        w, s, e, n = min(cols) * countrymerge.RES, min(rows) * countrymerge.RES, (max(cols) + 1) * countrymerge.RES, (max(rows) + 1) * countrymerge.RES
+    else:
+        raise SystemExit(f'{pbf}: no box in its header (and no --outlines)')
+    LON0, LAT0, LON1, LAT1 = w - 0.05, n + 0.05, e + 0.05, s - 0.05
+    W, H = int((LON1 - LON0) * KX) + 1, int((LAT0 - LAT1) * KY) + 1
 
 # keys of the ways and nodes read (the values are checked here)
 KEYS = ('tourism', 'historic', 'heritage', 'waterway', 'man_made', 'natural', 'place', 'wikidata', 'landuse',
@@ -406,7 +431,7 @@ def want_rel(t) -> str | None:
         return None
     if g('type') == 'waterway':
         return 'river' if g('waterway') == 'river' and g('name') else None
-    if g('boundary') == 'administrative' and g('admin_level') == '2' and g('ISO3166-1') in ('DE', 'AT'):
+    if g('boundary') == 'administrative' and g('admin_level') == '2' and g('ISO3166-1') in COUNTRIES:
         return 'country'
     return want_way(t) if want_way(t) in ('spot', 'water', 'land', 'vineyard', 'forest') else None
 
@@ -603,11 +628,25 @@ def facts(kind: str, t: dict, ex: dict, ground: float) -> dict:
     return {}
 
 
-def write_site(out: str, pbf: str, spots: list, featured: list[str]):
+def published(merge: countrymerge.Merge, folder: str):
+    """The spots of the build in `folder` (the published one) but those inside the new countries: by kind, and the featured ids in order."""
+    by_kind = collections.defaultdict(list)
+    for f in sorted(os.listdir(folder)):
+        m = re.fullmatch(r'([a-z]+)-\d+\.json', f)
+        if m:
+            for r in json.load(open(os.path.join(folder, f), encoding='utf-8'))['spots']:
+                if merge.keep_old(r['lat'], r['lon']):
+                    by_kind[m.group(1)].append(r)
+    featured = [r['id'] for r in json.load(open(os.path.join(folder, 'featured.json'), encoding='utf-8'))['spots'] if merge.keep_old(r['lat'], r['lon'])]
+    return by_kind, featured
+
+
+def write_site(out: str, pbf: str, spots: list, featured: list[str], merge: countrymerge.Merge | None = None, merge_dir: str | None = None):
     """
     The spots for the site (FORMAT.md, "Scenic spots"): index.json, and per kind its spots in shards of
     about SHARD_SPOTS, a spot in shard fnv1a(id) mod the kind's shard count. A new build each time; the
-    old ones dropped.
+    old ones dropped (with `merge`: the published build's spots in `merge_dir` but inside the new countries
+    joined, and its folder left for the upload to replace).
     """
     reader = osmium.io.Reader(pbf, osmium.osm.osm_entity_bits.NOTHING)
     extract_date = reader.header().get('osmosis_replication_timestamp') or ''
@@ -627,7 +666,14 @@ def write_site(out: str, pbf: str, spots: list, featured: list[str]):
         detail = {k: t[k] for k in DETAIL_TAGS if t.get(k)}
         if detail:
             rec['tags'] = detail
-        by_kind[kind].append(rec)
+        if not merge or merge.keep_new(rec['lat'], rec['lon']):
+            by_kind[kind].append(rec)
+    if merge:
+        old, old_featured = published(merge, merge_dir)
+        for kind, recs in old.items():
+            have = {r['id'] for r in by_kind[kind]}
+            by_kind[kind] = [r for r in recs if r['id'] not in have] + by_kind[kind]
+        featured = old_featured + [f for f in featured if f not in old_featured]
     # the hand-picked in a file of their own too, in the file's order (the start page draws from it first)
     order = {fid: j for j, fid in enumerate(featured)}
     picked = sorted(({**r, 'kind': k} for k, recs in by_kind.items() for r in recs if r['id'] in order), key=lambda r: order[r['id']])
@@ -660,10 +706,10 @@ def write_site(out: str, pbf: str, spots: list, featured: list[str]):
         json.dump(index, fh, ensure_ascii=False, separators=(',', ':'))
         fh.write('\n')
     for name in os.listdir(root):
-        if name not in (build, 'index.json'):
+        if name not in (build, 'index.json') and not (merge and os.path.abspath(os.path.join(root, name)) == os.path.abspath(merge_dir)):
             shutil.rmtree(os.path.join(root, name), ignore_errors=True)
     size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(os.path.join(root, build)) for f in fs)
-    log(f'  site: {len(spots)} spots in {sum(k["shards"] for k in kinds.values())} shards, {size / 2 ** 20:.1f} MB in {root}/{build}')
+    log(f'  site: {sum(k["count"] for k in kinds.values())} spots in {sum(k["shards"] for k in kinds.values())} shards, {size / 2 ** 20:.1f} MB in {root}/{build}')
 
 
 def main():
@@ -672,7 +718,14 @@ def main():
     p.add_argument('--report', required=True)
     p.add_argument('--out', help='also write the spots for the site under <out>/discover/ (FORMAT.md)')
     p.add_argument('--cache', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache'))
+    countrymerge.add_args(p)
     a = p.parse_args()
+    merge = countrymerge.from_args(a)
+    if a.countries:
+        global COUNTRIES
+        COUNTRIES = tuple(c.strip().upper() for c in a.countries.split(',') if c.strip())
+        set_box(a.pbf, merge.mine if merge else None)
+        log(f'countries {COUNTRIES}, raster {LON0:.2f},{LAT1:.2f}–{LON1:.2f},{LAT0:.2f} ({W} × {H})')
     os.makedirs(a.report, exist_ok=True)
     t0 = time.time()
 
@@ -1158,7 +1211,7 @@ def main():
 
     if a.out:
         write_site(a.out, a.pbf, [(cands[i], score[i], at_lat[n_], at_lon[n_], pose_look[n_], alt[n_], rows[n_], ground[i])
-                                  for n_, i in enumerate(kept_i)], [f['id'] for f in featured])
+                                  for n_, i in enumerate(kept_i)], [f['id'] for f in featured], merge, a.merge)
 
     # report
     with open(os.path.join(a.report, 'report.txt'), 'w', encoding='utf-8') as fh:
