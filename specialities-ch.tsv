@@ -1,0 +1,51 @@
+# Switzerland's protected specialities (AOP/GUB = PDO, IGP/GGA = PGI): the federal register of the Bundesamt für
+# Landwirtschaft (https://www.blw.admin.ch/de/aop-igp-ursprungsbezeichnungen-und-geografische-angaben, its
+# specifications' areas), read 2026-12-21; Switzerland isn't in the EU's eAmbrosia (jobs/explore.py swiss_specialities,
+# SWITZERLAND.md 7). The same columns as specialities.tsv but the register's id (CH-…), kind and type by hand: `where`
+# as Wikidata labels the places (cantons "Kanton …"), only the part of an area that is certain (Emmentaler's Freiburg
+# part, Gruyère's Bernese communes, Sbrinz's outer ones, the Rigi communes of Zuger Kirsch left out). Left out: the
+# wines (cantonal AOCs, not this register), Café de Colombia (foreign), the names only published, not yet registered
+# (Grappa Ticino, Absinthe du Val-de-Travers, St. Galler / Liechtensteiner Alpkäse, Eau-de-vie de Bérudge, Bündner
+# Rohschinken: add them once the register lists them).
+gi	name	kind	type	on	where	wiki
+CH-berner-alpkaese	Berner Alpkäse / Berner Hobelkäse	PDO	food	town	Verwaltungsregion Oberland	Berner Hobelkäse
+CH-emmentaler	Emmentaler	PDO	food	state	Kanton Aargau;Kanton Bern;Kanton Glarus;Kanton Luzern;Kanton Schwyz;Kanton Solothurn;Kanton St. Gallen;Kanton Thurgau;Kanton Zug;Kanton Zürich	Emmentaler
+CH-formaggio-alpe-ticinese	Formaggio d'alpe ticinese	PDO	food	state	Kanton Tessin	Formaggio d'alpe ticinese
+CH-glarner-alpkaese	Glarner Alpkäse	PDO	food	state	Kanton Glarus	Glarner Alpkäse
+CH-gruyere	Gruyère	PDO	food	state	Kanton Freiburg;Kanton Waadt;Kanton Neuenburg;Kanton Jura	Greyerzer
+CH-etivaz	L'Etivaz	PDO	food	town	Château-d’Oex;Rougemont@Kanton Waadt;Rossinière;Ollon;Villeneuve@Kanton Waadt;Ormont-Dessus;Ormont-Dessous;Corbeyrier;Leysin;Bex	L’Etivaz
+CH-sbrinz	Sbrinz	PDO	food	state	Kanton Luzern;Kanton Schwyz;Kanton Obwalden;Kanton Nidwalden;Kanton Zug	Sbrinz
+CH-tete-de-moine	Tête de Moine	PDO	food	town	Bezirk Franches-Montagnes;Bezirk Pruntrut;Verwaltungskreis Berner Jura	Tête de Moine
+CH-vacherin-fribourgeois	Vacherin fribourgeois	PDO	food	state	Kanton Freiburg	Vacherin fribourgeois
+CH-vacherin-mont-dor	Vacherin Mont-d'Or	PDO	food	town	Le Chenit;Le Lieu;L’Abbaye	Vacherin Mont-d’Or
+CH-raclette-du-valais	Walliser Raclette	PDO	food	state	Kanton Wallis	Raclette
+CH-sauerkaese	Werdenberger Sauerkäse, Liechtensteiner Sauerkäse und Bloderkäse	PDO	food	town	Wahlkreis Werdenberg;Liechtenstein	Bloderkäse
+CH-appenzeller-mostbroeckli	Appenzeller Mostbröckli	PGI	food	state	Kanton Appenzell Innerrhoden;Kanton Appenzell Ausserrhoden	Mostbröckli
+CH-appenzeller-pantli	Appenzeller Pantli	PGI	food	state	Kanton Appenzell Innerrhoden;Kanton Appenzell Ausserrhoden	Appenzeller Pantli
+CH-appenzeller-siedwurst	Appenzeller Siedwurst	PGI	food	state	Kanton Appenzell Innerrhoden;Kanton Appenzell Ausserrhoden	Appenzeller Siedwurst
+CH-berner-zungenwurst	Berner Zungenwurst	PGI	food	state	Kanton Bern	Berner Zungenwurst
+CH-boutefas	Boutefas	PDO	food	state	Kanton Waadt	Boutefas
+CH-buendnerfleisch	Bündnerfleisch	PGI	food	state	Kanton Graubünden	Bündnerfleisch
+CH-glarner-kalberwurst	Glarner Kalberwurst	PGI	food	state	Kanton Glarus	Glarner Kalberwurst
+CH-jambon-de-la-borne	Jambon de la Borne	PDO	food	state	Kanton Freiburg	Jambon de la Borne
+CH-longeole	Longeole	PGI	food	state	Kanton Genf	Longeole
+CH-saucisse-ajoie	Saucisse d'Ajoie	PGI	food	town	Bezirk Pruntrut	Saucisse d’Ajoie
+CH-saucisse-aux-choux	Saucisse aux choux vaudoise	PGI	food	state	Kanton Waadt	Saucisse aux choux vaudoise
+CH-saucisson-vaudois	Saucisson vaudois	PGI	food	state	Kanton Waadt	Saucisson vaudois
+CH-saucisson-neuchatelois	Saucisson neuchâtelois / Saucisse neuchâteloise	PGI	food	state	Kanton Neuenburg	Saucisson neuchâtelois
+CH-st-galler-bratwurst	St. Galler Bratwurst	PGI	food	state	Kanton St. Gallen;Kanton Appenzell Ausserrhoden;Kanton Appenzell Innerrhoden;Kanton Thurgau	St. Galler Kalbsbratwurst
+CH-walliser-rohschinken	Walliser Rohschinken	PGI	food	state	Kanton Wallis	Walliser Rohschinken
+CH-walliser-trockenfleisch	Walliser Trockenfleisch	PGI	food	state	Kanton Wallis	Walliser Trockenfleisch
+CH-walliser-trockenspeck	Walliser Trockenspeck	PGI	food	state	Kanton Wallis	Walliser Trockenspeck
+CH-abricotine	Abricotine	PDO	spirit	state	Kanton Wallis	Abricotine
+CH-damassine	Damassine	PDO	spirit	state	Kanton Jura	Damassine AOP
+CH-eau-de-vie-poire-valais	Eau-de-vie de poire du Valais	PDO	spirit	state	Kanton Wallis	Eau-de-vie de poire du Valais
+CH-zuger-kirsch	Zuger Kirsch / Rigi Kirsch	PDO	spirit	state	Kanton Zug	Zuger Kirsch
+CH-cardon-epineux	Cardon épineux genevois	PDO	food	state	Kanton Genf	Cardon épineux genevois
+CH-cuchaule	Cuchaule	PDO	food	state	Kanton Freiburg	Cuchaule
+CH-huile-de-noix	Huile de noix vaudoise	PDO	food	state	Kanton Waadt	Huile de noix vaudoise
+CH-munder-safran	Munder Safran	PDO	food	town	Mund@Kanton Wallis	Munder Safran
+CH-poire-a-botzi	Poire à Botzi	PDO	food	state	Kanton Freiburg	Poire à Botzi
+CH-rheintaler-ribel	Rheintaler Ribel	PDO	food	town	Wahlkreis Rheintal;Liechtenstein	Rheintaler Ribelmais
+CH-walliser-roggenbrot	Walliser Roggenbrot	PDO	food	state	Kanton Wallis	Walliser Roggenbrot
+CH-zuger-kirschtorte	Zuger Kirschtorte	PGI	food	state	Kanton Zug	Zuger Kirschtorte

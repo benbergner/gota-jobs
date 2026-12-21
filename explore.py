@@ -55,6 +55,10 @@ USER_AGENT = 'GoPlayEarth-explore/0.1 (https://goplayearth.com)'
 EXTRACT_TAG = ''
 WD_API = 'https://www.wikidata.org/w/api.php?'
 LANGS = ('de', 'en')
+# (SWITZERLAND.md 7: Romandie's and Ticino's best articles are French and Italian: a card's text in them where there
+# is none in German or English, the client says which; both() keeps them only then)
+SOURCE_LANGS = ('fr', 'it')
+WIKI_LANGS = LANGS + SOURCE_LANGS
 # the site's files: one per map tile of this zoom (z10: ~25 × 16 km in Germany), a few a drive
 CELL_ZOOM = 10
 FORMAT = 1
@@ -535,9 +539,9 @@ def item_facts(e: dict) -> dict | None:
     c = e.get('claims', {})
     ref = lambda p, n=3: [v['id'] for v, _ in claim_values(c, p)[:n] if isinstance(v, dict) and 'id' in v]
     out = {
-        'l': {k: v['value'] for k, v in e.get('labels', {}).items() if k in LANGS},
-        'd': {k: v['value'] for k, v in e.get('descriptions', {}).items() if k in LANGS},
-        'w': {k[:-4]: v['title'] for k, v in e.get('sitelinks', {}).items() if k in ('dewiki', 'enwiki')},
+        'l': {k: v['value'] for k, v in e.get('labels', {}).items() if k in WIKI_LANGS},
+        'd': {k: v['value'] for k, v in e.get('descriptions', {}).items() if k in WIKI_LANGS},
+        'w': {k[:-4]: v['title'] for k, v in e.get('sitelinks', {}).items() if k in {f'{lang}wiki' for lang in WIKI_LANGS}},
         'p31': ref('P31', 3),
     }
     # (the picture and the Commons category; items cached before these were kept come from extras())
@@ -576,10 +580,11 @@ def item_facts(e: dict) -> dict | None:
 def items_facts(qs: set[str], cache: str) -> dict[str, dict | None]:
     def fetch(batch):
         d = get_json(WD_API + urllib.parse.urlencode({'action': 'wbgetentities', 'ids': '|'.join(batch), 'format': 'json',
-                                                       'props': 'labels|descriptions|claims|sitelinks', 'languages': '|'.join(LANGS),
-                                                       'sitefilter': 'dewiki|enwiki', 'maxlag': 5}))
+                                                       'props': 'labels|descriptions|claims|sitelinks', 'languages': '|'.join(WIKI_LANGS),
+                                                       'sitefilter': '|'.join(f'{lang}wiki' for lang in WIKI_LANGS), 'maxlag': 5}))
         return {q: item_facts(e) for q, e in d.get('entities', {}).items()}
-    return cached(os.path.join(cache, 'explore-items.jsonl'), sorted(qs), 50, fetch, threads=2)
+    # (-fr-it: the items cached before French and Italian were kept are fetched again)
+    return cached(os.path.join(cache, 'explore-items-fr-it.jsonl'), sorted(qs), 50, fetch, threads=2)
 
 
 def labels(qs: set[str], cache: str) -> dict[str, dict | None]:
@@ -747,11 +752,24 @@ def specialities(cache: str) -> list[dict]:
                 log(f'  specialities.tsv: {gi} {name} is not the register\'s (or no longer registered)')
                 continue
             out.append({'gi': gi, 'n': name, 'on': on, 'where': [w.split('@') for w in where.split(';')], 'k': g['giType'], 't': g['productType'].lower(), 'wiki': wiki})
+    out += swiss_specialities()
     en = speciality_wikis(sorted({sp['wiki'] for sp in out if sp['wiki']}), cache)
     for sp in out:
         wiki = sp.pop('wiki')
         if wiki:
             sp['w'] = {'de': wiki, **({'en': en[wiki]} if en.get(wiki) else {})}
+    return out
+
+
+def swiss_specialities() -> list[dict]:
+    """Switzerland's from the federal register (jobs/specialities-ch.tsv, SWITZERLAND.md 7: not in eAmbrosia), as specialities()' rows."""
+    out = []
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'specialities-ch.tsv'), encoding='utf-8') as fh:
+        for line in fh:
+            if line.startswith('#') or line.startswith('gi\t') or not line.strip():
+                continue
+            gi, name, kind, typ, on, where, wiki = (line.rstrip('\n').split('\t') + [''])[:7]
+            out.append({'gi': gi, 'n': name, 'on': on, 'where': [w.split('@') for w in where.split(';')], 'k': kind, 't': typ, 'wiki': wiki})
     return out
 
 
@@ -1721,9 +1739,11 @@ def pick(d: dict | None, lang: str) -> str | None:
 
 
 def both(d: dict | None) -> dict | None:
-    """A {de, en} pair with what there is (None: neither)."""
-    d = {k: v for k, v in (d or {}).items() if k in LANGS and v}
-    return d or None
+    """A {de, en} pair with what there is; where neither, the first of French and Italian there is (None: none)."""
+    out = {k: v for k, v in (d or {}).items() if k in LANGS and v}
+    if not out:
+        out = next(({k: d[k]} for k in SOURCE_LANGS if (d or {}).get(k)), {})
+    return out or None
 
 
 def short(s: str | None, n: int = 200) -> str | None:
@@ -1752,7 +1772,7 @@ def sight_record(s: dict, f: int, it: dict | None, refs: dict, texts: dict, cred
     if it:
         r['q'] = qid(t)
         if not r['n']:
-            r['n'] = pick(it['l'], 'de') or pick(it['l'], 'en')
+            r['n'] = pick(it['l'], 'de') or pick(it['l'], 'en') or pick(it['l'], 'fr') or pick(it['l'], 'it')
         r['d'] = both(it.get('d'))
         r['b'] = it.get('built') or osm_year(t.get('start_date'))
         r['h'] = it.get('h')
@@ -1761,9 +1781,8 @@ def sight_record(s: dict, f: int, it: dict | None, refs: dict, texts: dict, cred
         r['u'] = it.get('unesco')
         r['li'] = it.get('listed')
         x, w, img = {}, {}, None
-        for lang in LANGS:
-            title = it['w'].get(lang)
-            a = texts[lang].get(title) if title else None
+        for lang, title in (both(it['w']) or {}).items():
+            a = texts[lang].get(title)
             if a and a.get('x'):
                 x[lang], w[lang] = tidy(a['x']), title
                 img = img or a.get('img')
@@ -2029,8 +2048,8 @@ def main():
         for k in ('arch', 'style', 'mouth', 'capital'):
             refs_q.update(it.get(k, []))
     refs = labels(refs_q, a.cache)
-    texts = {lang: articles({w for q in set(best) | set(beyond) | route_qs if (w := ((facts.get(q) or {}).get('w') or {}).get(lang))}, lang, a.cache) for lang in LANGS}
-    files = {v['img'] for lang in LANGS for v in texts[lang].values() if v and v.get('img')}
+    texts = {lang: articles({w for q in set(best) | set(beyond) | route_qs if (w := (both((facts.get(q) or {}).get('w')) or {}).get(lang))}, lang, a.cache) for lang in WIKI_LANGS}
+    files = {v['img'] for lang in WIKI_LANGS for v in texts[lang].values() if v and v.get('img')}
     files |= {f for q in set(best) | set(beyond) | town_qs | street_qs | born_qs | river_qs | route_qs if (f := (facts.get(q) or {}).get('img'))}
     files |= {f for v in gal.values() for f in (v or [])}
     files |= {f for v in old.values() for f in (v or [])}
@@ -2184,8 +2203,8 @@ def main():
             c['roads'].append({'q': r['q'], 'line': encode(line)})
             if r['q'] not in c['routes']:
                 it = facts.get(r['q']) or {}
-                text = {lang: tidy(v['x']) for lang in LANGS if (tt := (it.get('w') or {}).get(lang)) and (v := texts[lang].get(tt)) and v.get('x')}
-                c['routes'][r['q']] = {k: v for k, v in (('kind', r['kind']), ('ref', r['ref']), ('n', pick(it.get('l'), 'de') or r['name']), ('d', both(it.get('d'))),
+                text = {lang: tidy(v['x']) for lang, tt in (both(it.get('w')) or {}).items() if (v := texts[lang].get(tt)) and v.get('x')}
+                c['routes'][r['q']] = {k: v for k, v in (('kind', r['kind']), ('ref', r['ref']), ('n', pick(it.get('l'), 'de') or pick(it.get('l'), 'fr') or pick(it.get('l'), 'it') or r['name']), ('d', both(it.get('d'))),
                                                          ('len', it.get('len')), ('b', it.get('built')), ('x', text or None),
                                                          ('w', both(it.get('w'))), ('img', pic(it.get('img'), creds))) if v}
         counts['route ways'] += 1
