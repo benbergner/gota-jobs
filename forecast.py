@@ -7,7 +7,7 @@ weather/forecast/global/<run>/ with latest.json pointing at it; the run before i
 Function can still be reading it (WAIT). The layout is in FORMAT.md.
 
   python forecast.py --out out                 # the latest run, into out/
-  python forecast.py --out out --upload        # ... and to R2 (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)
+  python forecast.py --out out --upload        # ... and to world-public (R2_ACCOUNT_ID, R2_PUBLIC_ACCESS_KEY_ID, R2_PUBLIC_SECRET_ACCESS_KEY)
   python forecast.py --out out --bbox 5.8,47.2,15.1,55.1 --max-step 48   # a small test file
 """
 import argparse
@@ -288,36 +288,20 @@ def deflate(b: np.ndarray) -> bytes:
 
 
 def r2():
-    """The R2 bucket (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET) as an S3 client and bucket name."""
-    import boto3
-
-    s3 = boto3.client(
-        's3',
-        endpoint_url=f'https://{os.environ["R2_ACCOUNT_ID"]}.r2.cloudflarestorage.com',
-        aws_access_key_id=os.environ['R2_ACCESS_KEY_ID'],
-        aws_secret_access_key=os.environ['R2_SECRET_ACCESS_KEY'],
-        region_name='auto',
-    )
-    return s3, os.environ.get('R2_BUCKET', 'world-data')
-
-
-def r2_targets():
-    """world-data, and world-public too where its token is set (places.py r2_public, SCALE.md 2)."""
+    """world-public, where the site reads the forecast (places.py r2_public, SCALE.md 2)."""
     from places import r2_public
 
-    return [t for t in (r2(), r2_public()) if t]
+    return r2_public()
 
 
 def upload(out_dir: str, run: dt.datetime, meta: dict):
-    """The run to each bucket, latest.json after it; the runs before deleted a while later."""
-    from places import each_target
-
-    targets = r2_targets()
-    each_target(lambda s3, bucket: upload_to(out_dir, run, meta, s3, bucket), targets)
+    """The run to world-public, latest.json after it; the runs before deleted a while later."""
+    s3, bucket = r2()
+    upload_to(out_dir, run, meta, s3, bucket)
     # the run before stays while the site may still read it (it reads latest.json once a minute), not
     # till the next job: R2 bills each day's peak (STORAGE.md 2)
     time.sleep(WAIT)
-    each_target(lambda s3, bucket: prune(keep=1, s3=s3, bucket=bucket), targets)
+    prune(keep=1, s3=s3, bucket=bucket)
 
 
 def upload_to(out_dir: str, run: dt.datetime, meta: dict, s3, bucket: str):
@@ -348,19 +332,12 @@ def prune(keep: int, s3=None, bucket: str | None = None):
 
 
 def published_run() -> str | None:
-    """The run latest.json points at in every bucket (r2_targets), None where they differ or one has none (then the
-    run is built and uploaded to all again)."""
-    runs = set()
-    for i, (s3, bucket) in enumerate(r2_targets()):
-        try:
-            runs.add(json.loads(s3.get_object(Bucket=bucket, Key=f'{PREFIX}/latest.json')['Body'].read())['run'])
-        except s3.exceptions.NoSuchKey:
-            return None
-        except Exception as e:  # noqa: BLE001 (world-public unreadable, a bad token: reported, world-data decides)
-            if i == 0:
-                raise
-            print(f'::warning::{bucket}: {type(e).__name__}: {e}', flush=True)
-    return runs.pop() if len(runs) == 1 else None
+    """The run latest.json points at (None: none yet)."""
+    s3, bucket = r2()
+    try:
+        return json.loads(s3.get_object(Bucket=bucket, Key=f'{PREFIX}/latest.json')['Body'].read())['run']
+    except s3.exceptions.NoSuchKey:
+        return None
 
 
 def main():
@@ -374,9 +351,7 @@ def main():
     run = dt.datetime.strptime(a.run, '%Y%m%d%H').replace(tzinfo=dt.timezone.utc) if a.run else latest_run(dt.datetime.now(dt.timezone.utc))
     if a.upload and not a.run and published_run() == run.strftime('%Y-%m-%dT%H:%M:%SZ'):
         log('run', f'{run:%Y-%m-%d %H} UTC is published already')
-        from places import each_target
-
-        each_target(lambda s3, bucket: prune(keep=1, s3=s3, bucket=bucket))
+        prune(keep=1)
         return
     steps = [s for s in STEPS if s <= a.max_step]
     meta = build(run, a.out, steps, [float(x) for x in a.bbox.split(',')] if a.bbox else None)

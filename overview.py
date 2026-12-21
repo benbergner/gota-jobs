@@ -590,13 +590,13 @@ def main():
 
 
 def upload(root: str):
-    """<root>/places/overview to R2: new and changed files, meta.json last, then the files gone."""
+    """<root>/places/overview to world-public: new and changed files, meta.json last, then the files gone."""
     import concurrent.futures as cf
     import hashlib
 
-    from places import each_target
+    from places import r2_public
 
-    each_target(lambda s3, bucket: upload_to(root, s3, bucket))
+    upload_to(root, *r2_public())
 
 
 def upload_to(root: str, s3, bucket: str):

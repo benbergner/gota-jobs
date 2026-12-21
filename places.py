@@ -14,7 +14,7 @@ the previous build's, the new places get new ones). Writes, under places/ (FORMA
 
   python places.py --out out                    # downloads GeoNames into cache/, keeps out/places/slugs.tsv
   python places.py --out out --slugs prev.tsv   # with the slugs of the build before
-  python places.py --out out --upload           # ... and to R2 (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)
+  python places.py --out out --upload           # ... and to world-public (R2_ACCOUNT_ID, R2_PUBLIC_ACCESS_KEY_ID, R2_PUBLIC_SECRET_ACCESS_KEY)
 """
 import argparse
 import collections
@@ -243,7 +243,7 @@ def main():
     prev_data = open(prev_path, 'rb').read() if os.path.exists(prev_path) else None
     if a.upload and not a.slugs:
         # the published slugs, so that no place's URL changes (none there: the first build)
-        s3, bucket = r2()
+        s3, bucket = r2_public()
         try:
             prev_data = s3.get_object(Bucket=bucket, Key='places/slugs.tsv')['Body'].read()
         except s3.exceptions.NoSuchKey:
@@ -466,25 +466,12 @@ def write_dir(path: str, files: dict[str, str], ext: str = '.json'):
             fh.write(v)
 
 
-def r2():
-    """The R2 bucket (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET) as an S3 client and bucket name."""
-    import boto3
-
-    s3 = boto3.client(
-        's3',
-        endpoint_url=f'https://{os.environ["R2_ACCOUNT_ID"]}.r2.cloudflarestorage.com',
-        aws_access_key_id=os.environ['R2_ACCESS_KEY_ID'],
-        aws_secret_access_key=os.environ['R2_SECRET_ACCESS_KEY'],
-        region_name='auto',
-    )
-    return s3, os.environ.get('R2_BUCKET', 'world-data')
-
-
 def r2_public():
-    """The public bucket world-public (data.goplayearth.com, SCALE.md 2) as an S3 client and bucket name, if its token is
-    set (R2_PUBLIC_ACCESS_KEY_ID, R2_PUBLIC_SECRET_ACCESS_KEY; R2_PUBLIC_BUCKET, default world-public), else None."""
+    """The public bucket world-public (data.goplayearth.com, SCALE.md 2), where the site reads the place index and the
+    forecast, as an S3 client and bucket name: R2_ACCOUNT_ID, R2_PUBLIC_ACCESS_KEY_ID, R2_PUBLIC_SECRET_ACCESS_KEY
+    (R2_PUBLIC_BUCKET, default world-public)."""
     if not os.environ.get('R2_PUBLIC_ACCESS_KEY_ID'):
-        return None
+        raise SystemExit('R2_PUBLIC_ACCESS_KEY_ID and R2_PUBLIC_SECRET_ACCESS_KEY: the token of world-public, please')
     import boto3
 
     s3 = boto3.client(
@@ -497,28 +484,9 @@ def r2_public():
     return s3, os.environ.get('R2_PUBLIC_BUCKET', 'world-public')
 
 
-def r2_targets():
-    """Where the jobs write: world-data, and world-public too where its token is set (while the site moves to it)."""
-    return [t for t in (r2(), r2_public()) if t]
-
-
-def each_target(do, targets=None):
-    """do(s3, bucket) for each bucket (r2_targets): world-data's failure stops the job, world-public's is only
-    reported (a GitHub warning), so a bad public token never holds back what the live site reads now."""
-    targets = r2_targets() if targets is None else targets
-    for i, (s3, bucket) in enumerate(targets):
-        if i == 0:
-            do(s3, bucket)
-            continue
-        try:
-            do(s3, bucket)
-        except Exception as e:  # noqa: BLE001 (any failure of the second bucket: reported, not fatal)
-            print(f'::warning::{bucket}: {type(e).__name__}: {e}', flush=True)
-
-
 def upload(root: str):
-    """Everything under <root>/places to each bucket (r2_targets): new and changed files, then the files gone."""
-    each_target(lambda s3, bucket: upload_to(root, s3, bucket))
+    """Everything under <root>/places to world-public: new and changed files, then the files gone."""
+    upload_to(root, *r2_public())
 
 
 def upload_to(root: str, s3, bucket: str):
