@@ -52,8 +52,10 @@ INDEX_MIN_POP = 50000
 SITEMAP_URLS = 10000
 # The region pages (SEO.md 4): per country the GeoNames levels of its states and districts (Germany's
 # Landkreise are ADM3, its ADM2 the Regierungsbezirke), the slugs' kind word for states.
-REGION_LEVELS = {'DE': ('ADM1', 'ADM3'), 'AT': ('ADM1', 'ADM2'), 'CH': ('ADM1', 'ADM2')}
-STATE_WORD = {'DE': 'Bundesland', 'AT': 'Bundesland', 'CH': 'Kanton'}
+# A country without states is its own (as in the game, SWITZERLAND.md 4a): Liechtenstein's GeoNames ADM1 are its
+# municipalities, so its page is the country's (PCLI), no districts.
+REGION_LEVELS = {'DE': ('ADM1', 'ADM3'), 'AT': ('ADM1', 'ADM2'), 'CH': ('ADM1', 'ADM2'), 'LI': ('PCLI',)}
+STATE_WORD = {'DE': 'Bundesland', 'AT': 'Bundesland', 'CH': 'Kanton', 'LI': ''}
 # a region whose biggest town has this share of its people is that town (a kreisfreie Stadt, Wien, Basel):
 # no page of its own, its places link to the town
 CITY_SHARE = 0.6
@@ -352,9 +354,14 @@ def short_name(gid: str, best: dict, shortest: dict) -> str | None:
 def region_key(cc: str, a1: str, a2: str, a3: str) -> str | None:
     """A place's (or a district's own row's) district: Germany's by its Kreis (ADM3), elsewhere by ADM2."""
     levels = REGION_LEVELS.get(cc)
-    if not levels:
+    if not levels or len(levels) < 2:
         return None
     return f'{cc}.{a1}.{a3}' if levels[1] == 'ADM3' else f'{cc}.{a1}.{a2}'
+
+
+def region_keys(p: dict) -> list:
+    """The keys of the regions a place is in: its state's and district's, its country's where that is its state."""
+    return [p['ka1'], p['kd'], p['cc']]
 
 
 def district_name(cc: str, names: list[str]) -> tuple[str, str, str]:
@@ -379,8 +386,9 @@ def make_regions(adm, rows, places, local, shortest, english, english_short, adm
     regions, by_key = {}, {}
     for gid, r in adm.items():
         cc = r[8]
-        state = r[7] == 'ADM1'
-        key = f'{cc}.{r[10]}' if state else region_key(cc, r[10], r[11], r[12])
+        state = r[7] in ('ADM1', 'PCLI')
+        # (a country as its state: its places' key is the country's, region_keys)
+        key = cc if r[7] == 'PCLI' else f'{cc}.{r[10]}' if state else region_key(cc, r[10], r[11], r[12])
         if state:
             core = short_name(gid, local, shortest) or r[1]
             core = re.sub(r'^(Kanton|Canton de|Canton du|Cantone|Land) ', '', core)
@@ -400,7 +408,7 @@ def make_regions(adm, rows, places, local, shortest, english, english_short, adm
                         'city': not state and slug_word == 'stadt', 'places': [], 'state_n': None}
         by_key[key] = gid
     for p in places:  # most populous first
-        for k in (p['ka1'], p['kd']):
+        for k in region_keys(p):
             if k in by_key and p['f'] != 'PPLX':
                 regions[by_key[k]]['places'].append(p)
     for g, rg in regions.items():
@@ -422,7 +430,7 @@ def link_regions(regions: dict, places: list):
     """Each place's state and district pages (r1, r2) and the district's name (a3, a3en), where there are pages."""
     by_key = {rg['key']: rg for rg in regions.values()}
     for p in places:
-        st, d = by_key.get(p['ka1']), by_key.get(p['kd'])
+        st, d = by_key.get(p['ka1']) or by_key.get(p['cc']), by_key.get(p['kd'])
         if st and st.get('s'):
             p['r1'] = st['s']
         if d:

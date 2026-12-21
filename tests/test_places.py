@@ -100,6 +100,19 @@ class Regions(unittest.TestCase):
         # (no parts of towns among its towns)
         self.assertEqual([t[0] for t in district['towns']], ['falkensee', 'nauen'])
 
+    def test_country_without_states(self):
+        # Liechtenstein (SWITZERLAND.md 8): its GeoNames ADM1 are municipalities; the country is its state page
+        rows = {'20': adm('20', 'Principality of Liechtenstein', 'PCLI', 'LI', '00', pop=41000)}
+        ps = [place('vaduz', 'Vaduz', 5200, 'LI', '11', places.region_key('LI', '11', '', '')), place('schaan', 'Schaan', 6000, 'LI', '07', None)]
+        regions = places.make_regions(rows, {}, sorted(ps, key=lambda p: -p['pop']), {'20': 'Liechtenstein'}, {}, {}, {}, {})
+        rg = regions['20']
+        self.assertEqual((rg['k'], rg['want'], rg['n']), ('state', 'liechtenstein', 'Liechtenstein'))
+        self.assertEqual([p['slug'] for p in rg['places']], ['schaan', 'vaduz'])
+        rg['s'] = rg['want']
+        places.link_regions(regions, ps)
+        self.assertEqual([p.get('r1') for p in ps], ['liechtenstein', 'liechtenstein'])
+        self.assertNotIn('r2', ps[0])
+
 
 if __name__ == '__main__':
     unittest.main()
