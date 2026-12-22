@@ -64,8 +64,9 @@ ROUTES_KM = 8
 ROUTES_MAX = 6
 ROUTES_PER_ACTIVITY = 2
 # the countries the map data (pois/, explore/, discover/, routes/) covers, as the game's (COUNTRIES.md):
-# their places get the kinds and the game's town card
-GAME_COUNTRIES = ('DE', 'AT')
+# their places get the kinds and the game's town card; read from src/country.ts PLAYED (Switzerland's
+# overviews had neither while this said DE, AT)
+GAME_COUNTRIES = tuple(re.findall(r"'([A-Z]{2})'", re.search(r'PLAYED = new Set<string>\(\[([^\]]*)\]', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'country.ts'), encoding='utf-8').read()).group(1)))
 # places per shard at most: a shard is parsed per cold request (~1 kB a place)
 SHARD_MAX = 100
 # the places told about (Wikipedia): every one matched in GAME_COUNTRIES (explore's towns) and the German-speaking
@@ -227,9 +228,8 @@ def kind_counts(slugs: list[str], places: dict[str, dict], pois: str) -> dict[st
 
 def day_trips(slugs: list[str], places: dict[str, dict], discover: str) -> dict[str, list]:
     """The best named day trips nearby: score, less for the distance; at most TRIPS_PER_KIND of a kind."""
-    build = gz_json(os.path.join(discover, 'index.json'))['build']
     spots = {}
-    for f in glob.glob(os.path.join(discover, build, 'cell', '*.json')):
+    for f in (f for build in index_builds(gz_json(os.path.join(discover, 'index.json'))) for f in glob.glob(os.path.join(discover, build, 'cell', '*.json'))):
         for s in gz_json(f)['spots']:
             if s.get('name'):
                 spots[s['id']] = s
@@ -268,11 +268,15 @@ def decode(line: list[int]) -> list[tuple[float, float]]:
     return pts
 
 
+def index_builds(index: dict) -> list[str]:
+    """An index's builds: its one (`build`), or each country group's of a composed one (`builds`: COUNTRIES.md, SWITZERLAND.md 3)."""
+    return [b['build'] for b in index['builds']] if 'builds' in index else [index['build']]
+
+
 def routes_near(slugs: list[str], places: dict[str, dict], routes: str) -> dict[str, list]:
     """Named routes passing within ROUTES_KM (their preview's points), the nearest first; at most ROUTES_PER_ACTIVITY of an activity."""
-    build = gz_json(os.path.join(routes, 'index.json'))['build']
     info, lat, lon, of = {}, [], [], []
-    for f in glob.glob(os.path.join(routes, build, 'cell', '*.json')):
+    for f in (f for build in index_builds(gz_json(os.path.join(routes, 'index.json'))) for f in glob.glob(os.path.join(routes, build, 'cell', '*.json'))):
         for r in gz_json(f)['routes']:
             if r['id'] in info or not r.get('name'):
                 continue
@@ -319,9 +323,8 @@ def alike(a: str, b: str) -> bool:
 
 def explore_towns(explore: str) -> list[dict]:
     """The game's towns (explore.py: OSM places with a Wikidata item), every cell's."""
-    build = gz_json(os.path.join(explore, 'index.json'))['build']
     towns = {}
-    for f in glob.glob(os.path.join(explore, build, 'cell', '*.json.gz')):
+    for f in (f for build in index_builds(gz_json(os.path.join(explore, 'index.json'))) for f in glob.glob(os.path.join(explore, build, 'cell', '*.json.gz'))):
         for t in gz_json(f).get('towns', []):
             towns.setdefault(t['q'], t)
     return list(towns.values())
@@ -437,8 +440,10 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
             out[q] = [c['mainsnak']['datavalue']['value']['id'] for c in cl if c.get('mainsnak', {}).get('datavalue')]
         return out
     up = cached(os.path.join(cache, 'overview-parents.jsonl'), sorted(set(bare.values())), 50, parents_of)
-    pent = cached(os.path.join(cache, 'overview-items.jsonl'), sorted({u for us in up.values() if us for u in us} - set(ent)), 50, entities)
-    ent.update(pent)
+    # (the same cache as the items': cached() gives all of a file's records, and an older file's would overwrite these)
+    want = sorted({u for us in up.values() if us for u in us} - set(ent))
+    pent = cached(os.path.join(cache, 'overview-items-4.jsonl'), want, 50, entities)
+    ent.update({q: pent.get(q) for q in want})
     lifted = 0
     for slug, q in bare.items():
         name = norm(places[slug]['n'].split('(')[0])
