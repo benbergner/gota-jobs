@@ -70,29 +70,31 @@ more.
 
 - `slugs.tsv`: `geonameid<TAB>slug` of every place and region page ever given a slug. A slug, once given, is kept.
 - `meta.json`: `{ places, regions, sitemaps, listed, split }`; `sitemaps` and `listed` per language
-  (`{ de, en }`: files, pages); `split` lists the slug prefixes whose places are sharded by a letter more.
+  (`{ de, en, fr, it }`: files, pages); `split` lists the slug prefixes whose places are sharded by a letter more.
 - `by-slug/<prefix>.json`: `{ slug: place }` for the slugs starting with `<prefix>`: their first three
-  letters, or more while the prefix is in `split`. A place: `id` (GeoNames), `n` (local name), `en` and
-  `de` (English and German names if different), `lat`, `lon`, `cc` (country), `a1` (state) with `a1en`
-  and `a1de`, `a2` (district), `p` (the municipality, for districts and villages), `pop`, `f` (GeoNames
+  letters, or more while the prefix is in `split`. A place: `id` (GeoNames), `n` (local name; German in
+  Switzerland), `en`, `de`, `fr`, `it` (English, German, French and Italian names if different), `l` (its own
+  language where it isn't its country's: `fr`, `it` in Romandie and Ticino by BFS' language areas; its overview
+  at /<slug> is in it), `lat`, `lon`, `cc` (country), `a1` (state) with `a1en`, `a1de`, `a1fr` and `a1it`, `a2` (district), `p` (the municipality, for districts and villages), `pop`, `f` (GeoNames
   feature code), `tz`, `ele` (m), `x` (the languages whose page search engines should index, e.g.
   `"de en"`; absent: none); in DE, AT and CH `r1` and `r2` (the slugs of its state's and district's
-  pages, where they have one) and `a3`, `a3en` (its district's German and English names: a Landkreis in
-  Germany, a Bezirk elsewhere). Absent keys are empty.
+  pages, where they have one) and `a3`, `a3en`, `a3fr`, `a3it` (its district's German, English, French and
+  Italian names: a Landkreis in Germany, a Bezirk elsewhere). Absent keys are empty.
 - `regions/<slug>.json`: a region page's record (SEO.md 4): the states and districts of DE, AT and CH
   (Germany's districts are its Kreise, GeoNames ADM3) that aren't one town (a kreisfreie Stadt, Wien).
-  `s` slug, `k` (`state`, `district`), `cc`, `n` German name, `en` English if different, `lat`, `lon`,
-  `tz`, `pop`; a district's `up` `[slug, German, English]` (its state); a state's `kids`
-  `[[slug, German, English, pop]]` (its districts) and `cities` (its towns that are districts of their own);
-  `towns` `[[slug, local name, English or null, pop]]`, most populous first, at most 100 (state) or 300
+  `s` slug, `k` (`state`, `district`), `cc`, `n` German name, `en`, `fr`, `it` if different, `l` (its own
+  language as a place's: most of its people's), `lat`, `lon`,
+  `tz`, `pop`; a district's `up` `[slug, German, English, French, Italian]` (its state); a state's `kids`
+  `[[slug, German, English, pop, French, Italian]]` (its districts) and `cities` (its towns that are districts of their own);
+  `towns` `[[slug, local name, English or null, pop, French, Italian]]` (French and Italian left out at the end where none), most populous first, at most 100 (state) or 300
   (district), and `more` how many there are beyond.
-- `search/<abc>.json`: `[name, slug, region, country, population]` for each word of each place's names
+- `search/<abc>.json`: `[name, slug, region, country, population, own language]` (the last only where it's `l`) for each word of each place's names
   starting with `abc` (normalised: lower case, umlauts spelled out, no accents), most populous first.
-- `sitemap/<lang>-<n>.txt`: the pages of language `lang` (`de`, `en`) for sitemap `n`, 10,000 a file, a
-  line each: the slug, the place's `x` and its country, tab-separated (older builds: no country); the
-  region pages first, with `x` `de en`.
+- `sitemap/<lang>-<n>.txt`: the pages of language `lang` (`de`, `en`, `fr`, `it`) for sitemap `n`, 10,000 a file, a
+  line each: the slug, the place's `x`, its country and its `l`, tab-separated (older builds: no country, no `l`); the
+  region pages first, with `x` `de en fr it`.
 - `overview/` (written by `overview.py`, not `places.py`, whose upload leaves it alone): `meta.json`
-  `{ build, places, split, kinds }` (`kinds`: `{ de, en }` the files of `kinds/`), `kinds/<lang>-<n>.txt`
+  `{ build, places, split, kinds }` (`kinds`: `{ de, en, fr, it }` the files of `kinds/`), `kinds/<lang>-<n>.txt`
   the kinds pages to index (towns of 5,000 people or more, a kind with 3 places or more), a line each:
   slug, the place's `x`, the kind's preset id; and `<prefix>.json` `{ slug: record }`, sharded as `by-slug/` but by its own
   `split`. A record (absent keys: none): `near` the towns nearby, nearest first (`s` slug, `n`, `en`, `de`
@@ -152,8 +154,8 @@ piece, `{ from, ele }`: its distance from the start and the elevation every `pro
 `peak`, `shelter`, `hut`, `water`, `toilets`, `food`, `sight`; `name`, `ele` for peaks, `pos` a
 one-point line); `there` (the nearest `station` within 1 km, `bus_stop` and `parking` within 500 m of
 the start, `end` 0, and of the end of an A → B route, `end` 1: `dist` m, `name`, `pos`); and as
-tagged `name_de`, `name_en`, `from`, `to`, `operator`, `website`, `wikidata`, `wikipedia`,
-`description`, `description_de`, `description_en`, `distance`.
+tagged `name_de`, `name_en`, `name_fr`, `name_it`, `from`, `to`, `operator`, `website`, `wikidata`, `wikipedia`,
+`description`, `description_de`, `description_en`, `description_fr`, `description_it`, `distance`.
 
 ## Scenic spots: `discover/`
 

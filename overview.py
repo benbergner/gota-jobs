@@ -118,13 +118,15 @@ class Grid:
 # Which kinds pages (/<slug>/<kind>, POIS.md P9) are indexed: in towns of this many people, a kind with this
 # many places round the town (its overview record's count); the same rule in src/server/page.ts.
 KIND_INDEX_MIN_POP = 5000
+# the languages of the overviews' Wikipedia texts and descriptions (the pages', src/i18n.ts LANGS)
+ABOUT_LANGS = ('de', 'en', 'fr', 'it')
 KIND_INDEX_MIN = 3
 SITEMAP_URLS = 10000
 
 
 def kind_lists(records: dict, places: dict) -> dict[str, list[str]]:
     """Per language the kinds pages to index: slug, languages, kind; the biggest towns first."""
-    out = {'de': [], 'en': []}
+    out = {'de': [], 'en': [], 'fr': [], 'it': []}
     for s in sorted(records, key=lambda s: -places[s].get('pop', 0)):
         p = places[s]
         if p.get('pop', 0) < KIND_INDEX_MIN_POP or not p.get('x'):
@@ -177,7 +179,7 @@ def near_towns(slugs: list[str], places: dict[str, dict]) -> dict[str, list]:
         for j in pick:
             p = places[slugs[j]]
             r = {'s': slugs[j], 'n': p['n'], 'cc': p['cc'], 'd': round(float(dist[j]), 1)}
-            for k in ('en', 'de'):
+            for k in ('en', 'de', 'fr', 'it', 'l'):
                 if p.get(k):
                     r[k] = p[k]
             rows.append(r)
@@ -368,7 +370,7 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
         p = places[slug]
         if p['cc'] in GAME_COUNTRIES:
             best = None
-            for key in {norm(p['n']), norm(p['n'].split('(')[0]), norm(p.get('de') or p['n'])} - {''}:
+            for key in {norm(p['n']), norm(p['n'].split('(')[0]), *(norm(p.get(l) or p['n']) for l in ('de', 'fr', 'it'))} - {''}:
                 for name, t in by_first.get(key.split()[0], []):
                     if not alike(key, name):
                         continue
@@ -403,19 +405,20 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
         if got.get(title):
             item[slug] = got[title]
 
-    # the items' articles (German, English) and descriptions
+    # the items' articles (German, English, French, Italian: SWITZERLAND.md 10) and descriptions
     def entities(batch):
         d = get_json('https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode({
             'action': 'wbgetentities', 'format': 'json', 'ids': '|'.join(batch), 'props': 'sitelinks|descriptions',
-            'sitefilter': 'dewiki|enwiki', 'languages': 'de|en', 'maxlag': 5}))
+            'sitefilter': '|'.join(f'{l}wiki' for l in ABOUT_LANGS), 'languages': '|'.join(ABOUT_LANGS), 'maxlag': 5}))
         out = {}
         for q, e in d.get('entities', {}).items():
             if 'missing' in e:
                 continue
-            out[q] = {'w': {l: e['sitelinks'][f'{l}wiki']['title'] for l in ('de', 'en') if f'{l}wiki' in e.get('sitelinks', {})},
-                      'd': {l: e['descriptions'][l]['value'] for l in ('de', 'en') if l in e.get('descriptions', {})}}
+            out[q] = {'w': {l: e['sitelinks'][f'{l}wiki']['title'] for l in ABOUT_LANGS if f'{l}wiki' in e.get('sitelinks', {})},
+                      'd': {l: e['descriptions'][l]['value'] for l in ABOUT_LANGS if l in e.get('descriptions', {})}}
         return out
-    ent = cached(os.path.join(cache, 'overview-items.jsonl'), sorted(set(item.values()) | set(other.values())), 50, entities)
+    # (the four languages' own cache: the one before held German and English only)
+    ent = cached(os.path.join(cache, 'overview-items-4.jsonl'), sorted(set(item.values()) | set(other.values())), 50, entities)
     town_q: dict[str, str] = {}
     for slug, q in other.items():
         if not (ent.get(item[slug]) or {}).get('w') and (ent.get(q) or {}).get('w'):
@@ -447,9 +450,9 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
                 lifted += 1
                 break
     log('about:', lifted, 'items without an article for the one they lie in, of their name')
-    texts = {l: articles({e['w'][l] for e in ent.values() if e and l in e['w']}, l, cache) for l in ('de', 'en')}
+    texts = {l: articles({e['w'][l] for e in ent.values() if e and l in e['w']}, l, cache) for l in ABOUT_LANGS}
     # (a picture's author and licence: the town's has them, an article's is asked for)
-    pics = {(texts[l].get(e['w'][l]) or {}).get('img') for e in ent.values() if e for l in ('de', 'en') if l in e['w']}
+    pics = {(texts[l].get(e['w'][l]) or {}).get('img') for e in ent.values() if e for l in ABOUT_LANGS if l in e['w']}
     credit = credits({f for f in pics if f}, cache)
 
     out = {}
@@ -458,7 +461,7 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
         # (the game's town card's own, also where the item is GeoNames')
         t = town_of.get(q) or town_of.get(town_q.get(slug, ''), {})
         r: dict = {'q': q}
-        x = {l: clean(texts[l][e['w'][l]]['x']) for l in ('de', 'en') if l in e['w'] and (texts[l].get(e['w'][l]) or {}).get('x')}
+        x = {l: clean(texts[l][e['w'][l]]['x']) for l in ABOUT_LANGS if l in e['w'] and (texts[l].get(e['w'][l]) or {}).get('x')}
         if x:
             r['x'], r['w'] = x, {l: e['w'][l] for l in x}
         d = t.get('d') or e['d']
@@ -466,7 +469,7 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
             r['d'] = d
         img = t.get('img')
         if not img:
-            for l in ('de', 'en'):
+            for l in ABOUT_LANGS:
                 f = (texts[l].get(e['w'].get(l, '')) or {}).get('img')
                 if f and credit.get(f):
                     img = {'f': f, **credit[f]}

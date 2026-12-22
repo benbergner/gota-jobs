@@ -52,9 +52,9 @@ ACTIVITY = {
     'ski': 'winter', 'piste': 'winter',
 }
 # the relation's tags kept
-KEEP = ['type', 'route', 'route_master', 'name', 'name:de', 'name:en', 'ref', 'from', 'to', 'network', 'operator',
+KEEP = ['type', 'route', 'route_master', 'name', 'name:de', 'name:en', 'name:fr', 'name:it', 'ref', 'from', 'to', 'network', 'operator',
         'osmc:symbol', 'colour', 'symbol', 'network:type', 'roundtrip', 'distance', 'state', 'wikidata', 'wikipedia',
-        'website', 'description', 'description:de', 'description:en']
+        'website', 'description', 'description:de', 'description:en', 'description:fr', 'description:it']
 # the member ways' tags kept (surface mix, way types, difficulty)
 WAY_KEEP = ['highway', 'surface', 'tracktype', 'smoothness', 'sac_scale', 'mtb:scale']
 # roles of a route's main line; `backward` ones are the other way along one-way sections, drawn but not
@@ -741,8 +741,8 @@ def main():
             'back': [encode(simplify(l, DETAIL_M)) for l in b['back']], 'side': [encode(simplify(l, DETAIL_M)) for l in b['side']],
             'profileStep': PROFILE_M, 'profile': b['profile'], 'surface': b['surface'], 'ways': b['ways'],
             'along': b['along'], 'there': b['there'],
-            **{k.replace(':', '_'): t[k] for k in ('name:de', 'name:en', 'from', 'to', 'operator', 'website', 'wikidata', 'wikipedia',
-                                                    'description', 'description:de', 'description:en', 'distance') if k in t},
+            **{k.replace(':', '_'): t[k] for k in ('name:de', 'name:en', 'name:fr', 'name:it', 'from', 'to', 'operator', 'website', 'wikidata', 'wikipedia',
+                                                    'description', 'description:de', 'description:en', 'description:fr', 'description:it', 'distance') if k in t},
         }
         blob = gzip.compress(json.dumps(detail, ensure_ascii=False, separators=(',', ':')).encode(), 9)
         shard = rid % DETAIL_SHARDS

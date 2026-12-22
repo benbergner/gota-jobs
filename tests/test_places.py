@@ -113,6 +113,17 @@ class Regions(unittest.TestCase):
         self.assertEqual([p.get('r1') for p in ps], ['liechtenstein', 'liechtenstein'])
         self.assertNotIn('r2', ps[0])
 
+    def test_swiss_languages_and_exonyms(self):
+        # SWITZERLAND.md 10: BFS' language areas (2 French, 3 Italian; German and Romansh stay German pages)
+        csv = 'BfsCode,Name,SPRGEB2020\n6621,Genève,2\n5192,Lugano,3\n261,Zürich,1\n3762,Scuol,4\n'.encode()
+        self.assertEqual(places.bfs_langs(csv), {'6621': 'fr', '5192': 'it'})
+        self.assertEqual(places.clean_exonym('Monaco di Baviera'), 'Monaco di Baviera')
+        self.assertEqual(places.clean_exonym('Francfort (Main)'), 'Francfort')
+        self.assertEqual(places.clean_exonym('Distretto di Lugano'), '')
+        self.assertEqual(places.clean_exonym('Bozen/Bolzano'), '')
+        names = places.best_names_in([['1', '7', 'fr', 'Genève', '1', '', '', ''], ['2', '7', 'it', 'Ginevra', '', '', '', ''], ['3', '7', 'fr', 'Genf', '', '', '', '']], ('fr', 'it'))
+        self.assertEqual((names['fr'][0]['7'], names['it'][0]['7']), ('Genève', 'Ginevra'))
+
 
 if __name__ == '__main__':
     unittest.main()
