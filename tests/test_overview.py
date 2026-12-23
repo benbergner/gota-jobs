@@ -55,6 +55,22 @@ class OverviewTest(unittest.TestCase):
         self.assertEqual(overview.give_back(item, ps, {'Q1': {'de': 'Homburg'}, 'Q2': {'de': 'Mörfelden'}}), ['homburg'])
         self.assertEqual(item, {'homburg': 'Q1', 'moerfelden': 'Q2'})
 
+    def test_rainy_day(self):
+        # what to do today (SEO.md 8.1): only what surely has a roof, near, with its hours
+        def s(n, kind, lat=50.95, **tags):
+            return {'id': n, 'name': n, 'kind': kind, 'score': 3, 'lat': lat, 'lon': 7.0, 'tags': tags}
+
+        roof = [s('Stadtmuseum', 'museum', opening_hours='Tu-Su 10:00-18:00'), s('Claudius Therme', 'bath'), s('Hallenbad Nord', 'bath'), s('Freizeitbad Süd', 'bath', opening_hours='Mo-Su 10:00-22:00'), s('Sea Life', 'zoo'), s('Attahöhle', 'cave', opening_hours='10:00-16:00')]
+        open_air = [s('LVR-Freilichtmuseum Lindlar', 'museum'), s('Freibad', 'bath'), s('Naturbad Therme', 'bath'), s('Korber Bädle', 'bath'), s('Erlebnisbad Dorfhain', 'bath'), s('Freizeitbad West', 'bath', opening_hours='May-Sep 10:00-20:00'), s('Freiland-Aquarium Stein', 'zoo'), s('Zoo Köln', 'zoo'), s('Villa Leopoldo Hotel & SPA', 'bath'), s('Geißenklösterle', 'cave'), s('Burg', 'castle')]
+        self.assertEqual([x['name'] for x in roof + open_air if overview.under_roof(x)], [x['name'] for x in roof])
+        places = {'koeln': {'n': 'Köln', 'lat': 50.94, 'lon': 7.0}}
+        far = s('Fernes Museum', 'museum', lat=51.4)
+        got = overview.day_trips(['koeln'], places, roof + [far], overview.TODAY_KM, 6, overview.RAIN_PER_KIND, True)['koeln']
+        self.assertEqual({r['n'] for r in got}, {x['name'] for x in roof if x['name'] != 'Freizeitbad Süd'}, 'two baths at most')
+        for h, closed in (('off', True), ('Mo-Su off', True), ('closed "Sanierung"', True), ('Mo off', False), ('Mo off; Tu-Su 10:00-18:00', False)):
+            self.assertEqual(bool(overview.CLOSED.match(h)), closed, h)
+        self.assertEqual(next(r for r in got if r['n'] == 'Stadtmuseum')['h'], 'Tu-Su 10:00-18:00')
+
     def test_part_name(self):
         for name, town, want in (('Köln-Ehrenfeld', 'Köln', 'Ehrenfeld'), ('Zürich (Kreis 11) / Oerlikon', 'Zürich', 'Oerlikon'), ('Zürich (Kreis 11)', 'Zürich', 'Kreis 11'),
                                  ('Sennhof (Winterthur)', 'Winterthur', 'Sennhof'), ('Seen (Kreis 3)', 'Winterthur', 'Seen (Kreis 3)'), ('Kölner Berg', 'Köln', 'Kölner Berg'), ('Frankfurt-Gallus', 'Frankfurt am Main', 'Gallus'), ('Eil', '', 'Eil')):

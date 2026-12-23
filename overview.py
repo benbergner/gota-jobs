@@ -16,6 +16,9 @@ it for good), and places/overview/index.json naming it (a minute):
                                 neighbouring ones, the nearest first
                         kinds   the places tab's kinds round it, km the radius (GAME_COUNTRIES: pois/)
                         trips   the best day trips nearby (discover/)
+                        dry     the best near ones outside (SEO.md 8.1, what to do today)
+                        rain    the best near ones under a roof
+                        inside  the kinds under a roof round it, as kinds
                         routes  named routes nearby (routes/)
                         q, x, w, d, img, first, people, films, set, sp, ev, old
                                 about the place: its Wikidata item, Wikipedia's first sentences, the
@@ -67,6 +70,29 @@ KINDS_MAX = 8
 TRIPS_KM = 40
 TRIPS_MAX = 6
 TRIPS_PER_KIND = 2
+# what to do today (SEO.md 8.1), outside and under a roof: within this far, this many (more than the page shows: it leaves out
+# what's closed or out of season), of a kind at most; hours longer than this left out (a list of exceptions, which the page
+# can't read anyway)
+TODAY_KM = 25
+RAIN_MAX = 6
+DRY_MAX = 7
+DRY_PER_KIND = {'garden': 2, 'castle': 2, 'viewpoint': 2, 'landmark': 2, 'lake': 1, 'zoo': 1, 'peak': 1, 'waterfall': 1, 'mill': 1, 'bridge': 1, 'fun': 1, 'beach': 1, 'vineyard': 1}
+# closed for good, or for years (Köln's Römisch-Germanisches Museum, the Pergamonmuseum)
+CLOSED = re.compile(r'(?i)^\s*(mo-su\s+)?(off|closed)\b[^;,]*$')
+FORMER = re.compile(r'(?i)\behemal|\bformer\b|geschlossen')
+RAIN_PER_KIND = {'museum': 5, 'bath': 2, 'cave': 1, 'zoo': 1}
+HOURS_MAX = 90
+# only what surely has a roof, by its name: a bath is mostly an open-air one, a zoo too, some museums are villages
+OPEN_AIR = re.compile(r'(?i)frei(licht|land|luft)|open.?air|plein air|all.aperto|museumsdorf|dorfmuseum im freien|lehrpfad|skulpturen(park|garten|weg)|\bpfad\b|museumsbahn|feldbahn|service|club')
+INDOOR_BATH = re.compile(r'(?i)therme\b|thermal|hallen-?bad|hallen-? und|schwimmhalle|aquadome')
+# (either, by its name: indoors if it has hours, and none of a summer season)
+MAYBE_INDOOR_BATH = re.compile(r'(?i)erlebni(s|ss)bad|freizeitbad')
+SUMMER = re.compile(r'\b(Apr|May|Jun|Jul|Aug|Sep|Oct)\b')
+OUTDOOR_BATH = re.compile(r'(?i)freibad|strandbad|natur|waldbad|badesee|seebad')
+INDOOR_ZOO = re.compile(r'(?i)aquarium\b|sea.?life|tropen(haus|halle)|schmetterling|papiliorama|terrari|reptilien|haus des meeres|vivari')
+# the kinds under a roof an overview counts beside its most frequent ones, this many
+INSIDE = ['tourism/museum', 'amenity/cinema', 'amenity/theatre', 'amenity/library', 'leisure/bowling_alley', 'leisure/sports_centre/climbing', 'leisure/trampoline_park', 'leisure/sauna']
+INSIDE_MAX = 5
 # named routes passing within this far, this many, at most this many of an activity
 ROUTES_KM = 8
 ROUTES_MAX = 6
@@ -245,7 +271,7 @@ def town_parts(slugs: list[str], places: dict[str, dict], lively: dict[str, int]
     return out, sorted(every, key=lambda s: (-lively.get(s, 0), -places[s].get('pop', 0), s))
 
 
-def kind_counts(slugs: list[str], places: dict[str, dict], pois: str) -> dict[str, tuple[list, float]]:
+def kind_counts(slugs: list[str], places: dict[str, dict], pois: str) -> dict[str, tuple[list, float, list]]:
     """The KINDS round each place in GAME_COUNTRIES (pois/<build>/p/: every place of a kind, as the kinds' pages count them)."""
     build = gz_json(os.path.join(pois, 'index.json'))['build']
     meta = gz_json(os.path.join(pois, build, 'meta.json'))
@@ -279,37 +305,58 @@ def kind_counts(slugs: list[str], places: dict[str, dict], pois: str) -> dict[st
             continue
         n = np.bincount(kind[idx], minlength=len(KINDS))
         top = [(KINDS[k], int(n[k])) for k in np.argsort(-n, kind='stable') if n[k]][:KINDS_MAX]
-        out[slug] = (top, round(r / 1000, 1))
+        out[slug] = (top, round(r / 1000, 1), [[k, int(n[KINDS.index(k)])] for k in INSIDE if n[KINDS.index(k)]][:INSIDE_MAX])
     return out
 
 
-def day_trips(slugs: list[str], places: dict[str, dict], discover: str) -> dict[str, list]:
-    """The best named day trips nearby: score, less for the distance; at most TRIPS_PER_KIND of a kind."""
+def under_roof(s: dict) -> bool:
+    """Whether a day trip is surely one for a rainy day: a museum but an open-air one, a bath or zoo named as indoors, a cave with hours."""
+    name, hours = s['name'], (s.get('tags') or {}).get('opening_hours')
+    if OPEN_AIR.search(name):
+        return False
+    if s['kind'] == 'museum':
+        return True
+    if s['kind'] == 'bath':
+        surely = INDOOR_BATH.search(name) or (MAYBE_INDOOR_BATH.search(name) and hours and not SUMMER.search(hours))
+        return bool(surely) and not OUTDOOR_BATH.search(name)
+    if s['kind'] == 'zoo':
+        return bool(INDOOR_ZOO.search(name))
+    return s['kind'] == 'cave' and bool(hours)
+
+
+def named_spots(discover: str) -> list[dict]:
+    """Every named day trip (discover/) but those closed for good."""
     spots = {}
     for f in (f for build in index_builds(gz_json(os.path.join(discover, 'index.json'))) for f in glob.glob(os.path.join(discover, build, 'cell', '*.json'))):
         for s in gz_json(f)['spots']:
-            if s.get('name'):
+            if s.get('name') and not FORMER.search(s['name']) and not CLOSED.match((s.get('tags') or {}).get('opening_hours', '')):
                 spots[s['id']] = s
-    spots = list(spots.values())
-    log('trips:', len(spots), 'named spots')
+    return list(spots.values())
+
+
+def day_trips(slugs: list[str], places: dict[str, dict], spots: list[dict], km: float = TRIPS_KM, most: int = TRIPS_MAX, per_kind: dict | None = None, hours: bool = False) -> dict[str, list]:
+    """The best of the spots nearby: score, less for the distance; at most TRIPS_PER_KIND of a kind (or per_kind's); with `hours`, `h` those tagged."""
+    if not spots:
+        return {}
     grid = Grid(np.array([s['lat'] for s in spots]), np.array([s['lon'] for s in spots]))
     score = np.array([s['score'] for s in spots])
     out = {}
     for slug in slugs:
         p = places[slug]
-        idx, d = grid.near(p['lat'], p['lon'], TRIPS_KM)
+        idx, d = grid.near(p['lat'], p['lon'], km)
         if not len(idx):
             continue
-        rank = score[idx] * (1 - d / (TRIPS_KM * 1.5))
+        rank = score[idx] * (1 - d / (km * 1.5))
         per, names, rows = collections.Counter(), set(), []
         for k in np.argsort(-rank):
             s = spots[idx[k]]
-            if per[s['kind']] >= TRIPS_PER_KIND or s['name'] in names:
+            if per[s['kind']] >= (per_kind or {}).get(s['kind'], TRIPS_PER_KIND) or s['name'] in names:
                 continue
             per[s['kind']] += 1
             names.add(s['name'])
-            rows.append({'n': s['name'], 'k': s['kind'], 'd': round(float(d[k]), 1)})
-            if len(rows) >= TRIPS_MAX:
+            h = (s.get('tags') or {}).get('opening_hours', '')
+            rows.append({'n': s['name'], 'k': s['kind'], 'd': round(float(d[k]), 1), **({'h': h} if hours and 0 < len(h) <= HOURS_MAX else {})})
+            if len(rows) >= most:
                 break
         out[slug] = rows
     return out
@@ -692,10 +739,15 @@ def main():
     log('near:', len(near))
     kinds = kind_counts(slugs, places, os.path.join(a.data, 'pois'))
     log('kinds:', len(kinds))
-    parts, every_part = town_parts(slugs, places, {s: sum(n for _, n in k) for s, (k, _) in kinds.items()})
+    parts, every_part = town_parts(slugs, places, {s: sum(n for _, n in k) for s, (k, *_) in kinds.items()})
     log('districts:', len(every_part))
-    trips = day_trips(slugs, places, os.path.join(a.data, 'discover'))
-    log('trips:', len(trips))
+    spots = named_spots(os.path.join(a.data, 'discover'))
+    trips = day_trips(slugs, places, spots)
+    log('trips:', len(trips), 'places,', len(spots), 'named spots')
+    roof = [under_roof(s) for s in spots]
+    rain = day_trips(slugs, places, [s for s, r in zip(spots, roof) if r], TODAY_KM, RAIN_MAX, RAIN_PER_KIND, True)
+    dry = day_trips(slugs, places, [s for s, r in zip(spots, roof) if not r and s['kind'] in DRY_PER_KIND], TODAY_KM, DRY_MAX, DRY_PER_KIND, True)
+    log('what to do today: outside', len(dry), 'under a roof', len(rain))
     routes = routes_near(slugs, places, os.path.join(a.data, 'routes'))
     log('routes:', len(routes))
     told = about(slugs, places, os.path.join(a.data, 'explore'), a.geonames, a.cache)
@@ -709,8 +761,14 @@ def main():
             r['parts'] = parts[s]
         if kinds.get(s):
             r['kinds'], r['km'] = [list(k) for k in kinds[s][0]], kinds[s][1]
+            if kinds[s][2]:
+                r['inside'] = kinds[s][2]
         if trips.get(s):
             r['trips'] = trips[s]
+        if dry.get(s):
+            r['dry'] = dry[s]
+        if rain.get(s):
+            r['rain'] = rain[s]
         if routes.get(s):
             r['routes'] = routes[s]
         r.update(told.get(s, {}))
