@@ -203,7 +203,8 @@ def part_name(name: str, town: str) -> str:
     """A district's name in its own town's list: "Ehrenfeld" for "Köln-Ehrenfeld", "Oerlikon" for "Zürich (Kreis 11) /
     Oerlikon", "Kreis 11" for "Zürich (Kreis 11)", "Sennhof" for "Sennhof (Winterthur)"."""
     n = name.split(' / ')[-1].strip()
-    t = re.escape(town)
+    # (Frankfurt am Main's "Frankfurt-Gallus" too)
+    t = f"(?:{'|'.join(re.escape(x) for x in {town, re.split(r' (?:am|an|im|in|ob|bei) | ?[(/]', town)[0]} if x)})" if town else '(?!)'
     m = re.fullmatch(rf'{t}\s*\((.+)\)', n) or re.fullmatch(rf'(.+?)\s*\({t}\)', n) or re.fullmatch(rf'{t}\s*-\s*(.+)', n)
     return m.group(1) if m else n
 
@@ -377,6 +378,39 @@ def alike(a: str, b: str) -> bool:
     return a == b or b.startswith(a + ' ') or a.startswith(b + ' ')
 
 
+def of_name(name: str, w: dict[str, str]) -> bool:
+    """Whether one of an item's articles (by language) is called as a place is, or alike."""
+    return any(alike(norm(name.split('(')[0]), norm(re.split(r'[(,]', title)[0])) for title in w.values())
+
+
+def give_back(item: dict[str, str], places: dict[str, dict], articles: dict[str, dict[str, str]], km: float = 10) -> list[str]:
+    """An item whose articles are called otherwise than its place, but exactly as one near it that has no article: that
+    one's (OSM has Homburg's item on its village Einöd, Mörfelden-Walldorf's on Mörfelden). Changes `item`; returns those
+    places."""
+    def titles(q: str) -> set[str]:
+        return {norm(x) for t in articles.get(q, {}).values() for x in (t, re.split(r'[(,]', t)[0])} - {''}
+
+    named = collections.defaultdict(list)
+    for s, p in places.items():
+        if p['cc'] in GAME_COUNTRIES and not articles.get(item.get(s, '')):
+            named[norm(p['n'])].append(s)
+    got = []
+    for h, q in list(item.items()):
+        p = places[h]
+        names = titles(q)
+        if p['cc'] not in GAME_COUNTRIES or not names or norm(p['n']) in names or norm(p['n'].split('(')[0]) in names:
+            continue
+        near = [(-places[s].get('pop', 0), s) for n in names for s in named.get(n, []) if s != h and s not in got
+                and math.hypot((places[s]['lat'] - p['lat']) * 111.32, (places[s]['lon'] - p['lon']) * 111.32 * math.cos(math.radians(p['lat']))) <= km]
+        # (a bigger place's: not a hamlet's of the name)
+        if near and -min(near)[0] > p.get('pop', 0):
+            s = min(near)[1]
+            del item[h]
+            item[s] = q
+            got.append(s)
+    return got
+
+
 def explore_towns(explore: str) -> list[dict]:
     """The game's towns (explore.py: OSM places with a Wikidata item), every cell's."""
     towns = {}
@@ -384,6 +418,56 @@ def explore_towns(explore: str) -> list[dict]:
         for t in gz_json(f).get('towns', []):
             towns.setdefault(t['q'], t)
     return list(towns.values())
+
+
+def match_towns(slugs: list[str], places: dict[str, dict], towns: list[dict]) -> tuple[dict[str, str], dict[str, str]]:
+    """
+    Each place's Wikidata item: the game's town of its name within 5 km, each town one place's at most (Köln's article
+    was Köln-Ehrenfeld's too, Zürich's 57 of its Quartiere's). The same name before the name without its addition in
+    brackets, then one alike ("Tulln" and "Tulln an der Donau"), then
+    the bigger place, then the nearest; a district by its name without its town's ("Ehrenfeld" for "Köln-Ehrenfeld"),
+    none rather than its town's. Also the item each place left without one would have had, another's (a merged town's
+    part's: Mörfelden for Mörfelden-Walldorf).
+    """
+    by_first = collections.defaultdict(list)
+    for t in towns:
+        for key in {norm(t['n']), norm(t['n'].split('(')[0])}:
+            if key:
+                by_first[key.split()[0]].append((key, t))
+    found, first = [], {}
+    for slug in slugs:
+        p = places[slug]
+        town = (p.get('up') or {}).get('n') or p.get('p') or ''
+        # ("Dübendorf / Aesch": by its last part alone; elsewhere what follows is where it is: "Ellrich / Thüringen")
+        head, _, tail = p['n'].partition(' / ')
+        swiss = bool(tail) and p['cc'] == 'CH'
+        own = part_name(p['n'], town) if swiss or not tail else p['n']
+        full = own if swiss else p['n']
+        # (a village's centre, "Kilchberg / Kilchberg (Dorfkern)", after the village, "Kilchberg ZH")
+        bare = 2 if swiss and tail.startswith(head) else 1
+        keys = {norm(own.split('(')[0]): bare, norm(full.split('(')[0]): bare, **{norm(p[l]): 0 for l in ('de', 'fr', 'it') if p.get(l) and ' / ' not in p[l]}, norm(own): 0, norm(full): 0}
+        keys.pop('', None)
+        mine: dict[str, tuple] = {}
+        for key, rank in keys.items():
+            for name, t in by_first.get(key.split()[0], []):
+                if not alike(key, name) or ((p.get('up') or p.get('f') == 'PPLX') and town and norm(town) == name and key.startswith(name + ' ')):
+                    continue
+                d = math.hypot((t['lat'] - p['lat']) * 111.32, (t['lon'] - p['lon']) * 111.32 * math.cos(math.radians(p['lat'])))
+                if d <= 5:
+                    c = (rank if key == name else 2, d)
+                    mine[t['q']] = min(mine.get(t['q'], c), c)
+        best = min(mine.values(), default=None)
+        if mine:
+            first[slug] = min(mine, key=mine.get)
+        # (a name only alike: the best one or none)
+        found += [(c[0], -p.get('pop', 0), c[1], slug, q) for q, c in mine.items() if c[0] < 2 or c == best]
+    out: dict[str, str] = {}
+    taken = set()
+    for *_, slug, q in sorted(found):
+        if slug not in out and q not in taken:
+            out[slug] = q
+            taken.add(q)
+    return out, {s: q for s, q in first.items() if s not in out}
 
 
 def geonames_links(zip_path: str, ids: set[str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -404,46 +488,39 @@ def geonames_links(zip_path: str, ids: set[str]) -> tuple[dict[str, str], dict[s
 def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str, cache: str) -> dict[str, dict]:
     """
     What there is to say about each place: its Wikidata item (in GAME_COUNTRIES the game's town of its name
-    within 5 km, the nearest; elsewhere GeoNames' link, or its English article's item), Wikipedia's first
+    within 5 km, match_towns; elsewhere GeoNames' link, or its English article's item), Wikipedia's first
     sentences in German and English, the item's description, a picture (the town's, else the article's free
     one) and in GAME_COUNTRIES the rest of the game's town card.
     """
     from explore import articles, credits, get_json  # (Wikimedia's APIs, cached as explore.py's)
 
     towns = explore_towns(explore)
-    # (by the name's first word; a name alike: the same, or one the other's first words, "Tulln" and "Tulln an der Donau")
-    by_first = collections.defaultdict(list)
-    for t in towns:
-        for key in {norm(t['n']), norm(t['n'].split('(')[0])}:
-            if key:
-                by_first[key.split()[0]].append((key, t))
     town_of = {t['q']: t for t in towns}
     ids = {str(places[s]['id']): s for s in slugs if places[s]['cc'] in ('DE', 'AT', 'CH', 'LI') or places[s].get('pop', 0) >= ABOUT_MIN_POP}
     gq, gen = geonames_links(geonames, set(ids))
     item: dict[str, str] = {}
+    matched, missed = match_towns([s for s in ids.values() if places[s]['cc'] in GAME_COUNTRIES], places, towns)
+    taken = set(matched.values())
     # (GeoNames' item of a place matched to the game's town: taken where the town's has no article, as Hallstatt's
     # OSM node names the village's Ortschaft, Q96102099, not the municipality)
     other: dict[str, str] = {}
     en_only: dict[str, str] = {}
-    for gid, slug in ids.items():
+    # (linked to an item that is another place's: Homburg to its Einöd's; the one that lies in, below)
+    part_of: dict[str, str] = {}
+    # (the biggest first: an item two places are linked to is the bigger one's)
+    for gid, slug in sorted(ids.items(), key=lambda x: -places[x[1]].get('pop', 0)):
         p = places[slug]
         if p['cc'] in GAME_COUNTRIES:
-            best = None
-            for key in {norm(p['n']), norm(p['n'].split('(')[0]), *(norm(p.get(l) or p['n']) for l in ('de', 'fr', 'it'))} - {''}:
-                for name, t in by_first.get(key.split()[0], []):
-                    if not alike(key, name):
-                        continue
-                    d = math.hypot((t['lat'] - p['lat']) * 111.32, (t['lon'] - p['lon']) * 111.32 * math.cos(math.radians(p['lat'])))
-                    # (the same name before one alike, then the nearest)
-                    if d <= 5 and (best is None or (key != name, d) < best[0]):
-                        best = ((key != name, d), t['q'])
-            if best:
-                item[slug] = best[1]
-                if gq.get(gid, best[1]) != best[1]:
+            if slug in matched:
+                item[slug] = matched[slug]
+                if gq.get(gid, item[slug]) != item[slug] and gq[gid] not in taken:
                     other[slug] = gq[gid]
                 continue
-        if gid in gq:
+        if gid in gq and gq[gid] not in taken:
             item[slug] = gq[gid]
+            taken.add(gq[gid])
+        elif p['cc'] in GAME_COUNTRIES and (gid in gq or slug in missed):
+            part_of[slug] = missed.get(slug) or gq[gid]
         elif gid in gen:
             en_only[slug] = gen[gid]
     log('about:', len(item), 'items,', len(en_only), 'English articles only')
@@ -461,8 +538,9 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
         return {back.get(pg['title'], pg['title']): pg.get('pageprops', {}).get('wikibase_item') for pg in q.get('pages', []) if not pg.get('missing')}
     got = cached(os.path.join(cache, 'overview-enwiki-items.jsonl'), sorted(set(en_only.values())), 50, items_of)
     for slug, title in en_only.items():
-        if got.get(title):
+        if got.get(title) and got[title] not in taken:
             item[slug] = got[title]
+            taken.add(got[title])
 
     # the items' articles (German, English, French, Italian: SWITZERLAND.md 10) and descriptions
     def entities(batch):
@@ -480,11 +558,17 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
     ent = cached(os.path.join(cache, 'overview-items-4.jsonl'), sorted(set(item.values()) | set(other.values())), 50, entities)
     town_q: dict[str, str] = {}
     for slug, q in other.items():
-        if not (ent.get(item[slug]) or {}).get('w') and (ent.get(q) or {}).get('w'):
+        w = (ent.get(q) or {}).get('w') or {}
+        # (of its name: GeoNames links Homburg's Einöd to Homburg)
+        if not (ent.get(item[slug]) or {}).get('w') and q not in taken and of_name(places[slug]['n'], w):
             town_q[slug], item[slug] = item[slug], q
+            taken.add(q)
+    back = give_back(item, places, {q: (e or {}).get('w') or {} for q, e in ent.items()})
+    log('about:', len(back), 'towns got their item back from a part')
     log('about:', len(town_q), "towns' items without an article for GeoNames' with one")
     # (still none: the item it lies in (P131) of its name with one, Ortschaft Hallstatt's municipality)
     bare = {slug: q for slug, q in item.items() if not (ent.get(q) or {}).get('w')}
+    bare.update({slug: q for slug, q in part_of.items() if slug not in item})
 
     def parents_of(batch):
         d = get_json('https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode({
@@ -501,13 +585,15 @@ def about(slugs: list[str], places: dict[str, dict], explore: str, geonames: str
     pent = cached(os.path.join(cache, 'overview-items-4.jsonl'), want, 50, entities)
     ent.update({q: pent.get(q) for q in want})
     lifted = 0
+    taken = set(item.values())
     for slug, q in bare.items():
-        name = norm(places[slug]['n'].split('(')[0])
         for u in up.get(q) or []:
             w = (ent.get(u) or {}).get('w') or {}
-            if any(alike(name, norm(re.split(r'[(,]', title)[0])) for title in w.values()):
-                town_q.setdefault(slug, q)
+            if u not in taken and of_name(places[slug]['n'], w):
+                if slug not in part_of:
+                    town_q.setdefault(slug, q)
                 item[slug] = u
+                taken.add(u)
                 lifted += 1
                 break
     log('about:', lifted, 'items without an article for the one they lie in, of their name')

@@ -19,9 +19,45 @@ class OverviewTest(unittest.TestCase):
         # had no kinds and no town card's facts
         self.assertEqual(set(overview.GAME_COUNTRIES), {'DE', 'AT', 'CH', 'LI'})
 
+    def test_match_towns(self):
+        def p(n, lat, **more):
+            return {'n': n, 'cc': 'CH' if n.startswith(('Zürich', 'Dübendorf', 'Kilchberg')) else 'DE', 'lat': lat, 'lon': 7.0, **more}
+
+        def t(q, n, lat):
+            return {'q': q, 'n': n, 'lat': lat, 'lon': 7.0}
+
+        up = {'s': 'koeln', 'n': 'Köln'}
+        ps = {'koeln': p('Köln', 50.94), 'koeln-ehrenfeld': p('Köln-Ehrenfeld', 50.95, p='Köln', up=up), 'koeln-nirgends': p('Köln-Nirgends', 50.94, p='Köln', up=up),
+              'kreis-1': p('Zürich (Kreis 1)', 47.37), 'zuerich': p('Zürich', 47.38), 'city': p('Zürich (Kreis 1) / City', 47.37), 'aesch': p('Dübendorf / Aesch', 47.40),
+              'tulln': p('Tulln', 48.33), 'werder': p('Werder (Havel)', 52.38), 'nord': p('Klötze Nord', 52.63, p='Klötze'), 'kloetze': p('Klötze', 52.62),
+              'muelheim': p('Mülheim (Ruhr)', 51.43, pop=173050, p='Mülheim an der Ruhr'),
+              'ottobrunn': p('Ottobrunn bei München', 48.06, p='Ottobrunn'), 'ellrich': p('Ellrich / Thüringen', 51.58), 'kilchberg': p('Kilchberg ZH', 47.32, pop=6511),
+              'kern': p('Kilchberg / Kilchberg (Dorfkern)', 47.32, pop=2244), 'moerfelden': p('Mörfelden', 49.99), 'mw': p('Mörfelden-Walldorf', 49.99, pop=32753)}
+        towns = [t('Q365', 'Köln', 50.94), t('Q1', 'Ehrenfeld', 50.951), t('Q72', 'Zürich', 47.37), t('Q2', 'Dübendorf', 47.40), t('Q3', 'Tulln an der Donau', 48.33),
+                 t('Q4', 'Werder (Havel)', 52.38), t('Q5', 'Klötze', 52.62), t('Q6', 'Mülheim an der Ruhr', 51.43),
+                 t('Q7', 'Ottobrunn', 48.06), t('Q8', 'Ellrich', 51.58), t('Q9', 'Kilchberg', 47.32), t('Q10', 'Mörfelden', 49.99)]
+        # a district its own article or none, never its town's; each article one place's
+        got, missed = overview.match_towns(sorted(ps), ps, towns)
+        self.assertEqual(got, {'koeln': 'Q365', 'koeln-ehrenfeld': 'Q1', 'zuerich': 'Q72', 'tulln': 'Q3', 'werder': 'Q4', 'kloetze': 'Q5', 'muelheim': 'Q6',
+                               'ottobrunn': 'Q7', 'ellrich': 'Q8', 'kilchberg': 'Q9', 'moerfelden': 'Q10'})
+        self.assertEqual(missed['mw'], 'Q10')
+        # GeoNames' link of Homburg's Einöd is Homburg's: not of its name
+        self.assertFalse(overview.of_name('Einöd', {'de': 'Homburg'}))
+        self.assertTrue(overview.of_name('Hallstatt', {'de': 'Hallstatt', 'fr': 'Hallstatt'}))
+
+    def test_give_back(self):
+        # OSM has the town's item on its village; the town's name is the article's
+        def p(n, pop=0, lat=49.3):
+            return {'n': n, 'cc': 'DE', 'lat': lat, 'lon': 7.3, 'pop': pop}
+
+        ps = {'einoed': p('Einöd'), 'homburg': p('Homburg', 44607), 'homburg-fern': p('Homburg', 90000, 52), 'moerfelden': p('Mörfelden'), 'mw': p('Mörfelden-Walldorf', 32753)}
+        item = {'einoed': 'Q1', 'moerfelden': 'Q2'}
+        self.assertEqual(overview.give_back(item, ps, {'Q1': {'de': 'Homburg'}, 'Q2': {'de': 'Mörfelden'}}), ['homburg'])
+        self.assertEqual(item, {'homburg': 'Q1', 'moerfelden': 'Q2'})
+
     def test_part_name(self):
         for name, town, want in (('Köln-Ehrenfeld', 'Köln', 'Ehrenfeld'), ('Zürich (Kreis 11) / Oerlikon', 'Zürich', 'Oerlikon'), ('Zürich (Kreis 11)', 'Zürich', 'Kreis 11'),
-                                 ('Sennhof (Winterthur)', 'Winterthur', 'Sennhof'), ('Seen (Kreis 3)', 'Winterthur', 'Seen (Kreis 3)'), ('Kölner Berg', 'Köln', 'Kölner Berg')):
+                                 ('Sennhof (Winterthur)', 'Winterthur', 'Sennhof'), ('Seen (Kreis 3)', 'Winterthur', 'Seen (Kreis 3)'), ('Kölner Berg', 'Köln', 'Kölner Berg'), ('Frankfurt-Gallus', 'Frankfurt am Main', 'Gallus'), ('Eil', '', 'Eil')):
             self.assertEqual(overview.part_name(name, town), want)
 
     def test_town_parts(self):
