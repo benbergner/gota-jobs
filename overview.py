@@ -74,11 +74,16 @@ TRIPS_PER_KIND = 2
 # what's closed or out of season), of a kind at most; hours longer than this left out (a list of exceptions, which the page
 # can't read anyway)
 TODAY_KM = 25
+# the first ones in the place itself (within this far, or as far as its kinds count: radius_for), this many
+HERE_KM = 3
+HERE_MAX = 3
 RAIN_MAX = 6
 DRY_MAX = 7
 DRY_PER_KIND = {'garden': 2, 'castle': 2, 'viewpoint': 2, 'landmark': 2, 'lake': 1, 'zoo': 1, 'peak': 1, 'waterfall': 1, 'mill': 1, 'bridge': 1, 'fun': 1, 'beach': 1, 'vineyard': 1}
 # closed for good, or for years (Köln's Römisch-Germanisches Museum, the Pergamonmuseum)
 CLOSED = re.compile(r'(?i)^\s*(mo-su\s+)?(off|closed)\b[^;,]*$')
+# a name that says no more than the kind ("Museum · Museum")
+GENERIC = re.compile(r'(?i)^(museum|mus[ée]e|museo|pavill?on|aussicht(spunkt|sturm|splattform)?|viewpoint|point de vue|panorama|zoo|aquarium|burg|schloss|ch[âa]teau|castello|hallenbad|therme|park|see|lac|lago)$')
 FORMER = re.compile(r'(?i)\behemal|\bformer\b|geschlossen')
 RAIN_PER_KIND = {'museum': 5, 'bath': 2, 'cave': 1, 'zoo': 1}
 HOURS_MAX = 90
@@ -334,8 +339,9 @@ def named_spots(discover: str) -> list[dict]:
     return list(spots.values())
 
 
-def day_trips(slugs: list[str], places: dict[str, dict], spots: list[dict], km: float = TRIPS_KM, most: int = TRIPS_MAX, per_kind: dict | None = None, hours: bool = False) -> dict[str, list]:
-    """The best of the spots nearby: score, less for the distance; at most TRIPS_PER_KIND of a kind (or per_kind's); with `hours`, `h` those tagged."""
+def day_trips(slugs: list[str], places: dict[str, dict], spots: list[dict], km: float = TRIPS_KM, most: int = TRIPS_MAX, per_kind: dict | None = None, today: bool = False) -> dict[str, list]:
+    """The best of the spots nearby: score, less for the distance; at most TRIPS_PER_KIND of a kind (or per_kind's); `i` its ID.
+    `today`: the best HERE_MAX in the place itself before the others, so that a small town's own aren't lost to the city's next to it; `h` the hours tagged."""
     if not spots:
         return {}
     grid = Grid(np.array([s['lat'] for s in spots]), np.array([s['lon'] for s in spots]))
@@ -348,14 +354,20 @@ def day_trips(slugs: list[str], places: dict[str, dict], spots: list[dict], km: 
             continue
         rank = score[idx] * (1 - d / (km * 1.5))
         per, names, rows = collections.Counter(), set(), []
-        for k in np.argsort(-rank):
+        order = np.argsort(-rank)
+        if today:
+            here = [k for k in order if d[k] <= max(HERE_KM, radius_for(p.get('pop', 0)) / 1000)]
+            order = here + list(order)
+        for n, k in enumerate(order):
             s = spots[idx[k]]
+            if today and (GENERIC.match(s['name']) or (n < len(here) and len(rows) >= HERE_MAX)):
+                continue
             if per[s['kind']] >= (per_kind or {}).get(s['kind'], TRIPS_PER_KIND) or s['name'] in names:
                 continue
             per[s['kind']] += 1
             names.add(s['name'])
             h = (s.get('tags') or {}).get('opening_hours', '')
-            rows.append({'n': s['name'], 'k': s['kind'], 'd': round(float(d[k]), 1), **({'h': h} if hours and 0 < len(h) <= HOURS_MAX else {})})
+            rows.append({'n': s['name'], 'k': s['kind'], 'd': round(float(d[k]), 1), 'i': s['id'], **({'h': h} if today and 0 < len(h) <= HOURS_MAX else {})})
             if len(rows) >= most:
                 break
         out[slug] = rows

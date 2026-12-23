@@ -108,8 +108,8 @@ a minute (`max-age=60`, uploaded last: a new build shows within a minute). An up
   `split`. A record (absent keys: none): `near` the towns nearby, nearest first (`s` slug, `n`, `en`, `de`
   names as a place's, `cc`, `d` km); `parts` the same for a big town's districts, the most places round them first, and for a
   district its 8 nearest neighbours (`n` without the town: "Ehrenfeld"); `kinds` `[[preset id, count]]`, the most first, within `km` (Germany,
-  from `pois/`); `trips` the best named day trips within 40 km (`n` name, `k` discover kind, `d` km);
-  `dry` and `rain` the best within 25 km outside and surely under a roof (as `trips`, `h` its OSM `opening_hours` where tagged and short), and
+  from `pois/`); `trips` the best named day trips within 40 km (`n` name, `k` discover kind, `d` km, `i` its ID in discover/);
+  `dry` and `rain` the best within 25 km outside and surely under a roof (as `trips`, the first up to 3 in the place itself, `h` its OSM `opening_hours` where tagged and short), and
   `inside` `[[preset id, count]]` the kinds under a roof round it within `km` (the page's "what to do today");
   `routes` named routes passing within 8 km (`id` OSM relation, `n`, `a` activity, `len` km, `d` km).
 

@@ -67,6 +67,11 @@ class OverviewTest(unittest.TestCase):
         far = s('Fernes Museum', 'museum', lat=51.4)
         got = overview.day_trips(['koeln'], places, roof + [far], overview.TODAY_KM, 6, overview.RAIN_PER_KIND, True)['koeln']
         self.assertEqual({r['n'] for r in got}, {x['name'] for x in roof if x['name'] != 'Freizeitbad Süd'}, 'two baths at most')
+        # a town's own first, however famous the city's next to it; no "Museum · Museum"
+        own = [s('Mühlenmuseum', 'museum', lat=50.945), s('Museum', 'museum', lat=50.941)]
+        city = [{**s(n, 'museum', lat=51.0), 'score': 9} for n in ('Museum A', 'Museum B')]
+        got2 = overview.day_trips(['koeln'], places, own + city, overview.TODAY_KM, 6, overview.RAIN_PER_KIND, True)['koeln']
+        self.assertEqual([(r['n'], r['i']) for r in got2], [(n, n) for n in ('Mühlenmuseum', 'Museum A', 'Museum B')])
         for h, closed in (('off', True), ('Mo-Su off', True), ('closed "Sanierung"', True), ('Mo off', False), ('Mo off; Tu-Su 10:00-18:00', False)):
             self.assertEqual(bool(overview.CLOSED.match(h)), closed, h)
         self.assertEqual(next(r for r in got if r['n'] == 'Stadtmuseum')['h'], 'Tu-Su 10:00-18:00')
