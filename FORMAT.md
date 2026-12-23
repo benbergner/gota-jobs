@@ -98,7 +98,7 @@ a minute (`max-age=60`, uploaded last: a new build shows within a minute). An up
 - `<build>/search/<abc>.json`: `[name, slug, region, country, population, own language]` (the last only where it's `l`) for each word of each place's names
   starting with `abc` (normalised: lower case, umlauts spelled out, no accents), most populous first.
 - `<build>/sitemap/<lang>-<n>.txt`: the pages of language `lang` (`de`, `en`, `fr`, `it`) for sitemap `n`, 10,000 a file, a
-  line each: the slug, the place's `x`, its country and its `l`, tab-separated (older builds: no country, no `l`); the
+  line each: the slug, the languages listed (the place's `x`; outside DE, AT, CH, LI only English and its own), its country and its `l`, tab-separated (older builds: no country, no `l`); the
   region pages first, with `x` `de en fr it`.
 - `overview/` (written by `overview.py`, not `places.py`, whose upload leaves it alone): `index.json`
   `{ build, places, split, kinds }` (`kinds`: `{ de, en, fr, it }` the files of `kinds/`), under `<build>/` `kinds/<lang>-<n>.txt`

@@ -125,6 +125,16 @@ class Regions(unittest.TestCase):
         self.assertEqual((names['fr'][0]['7'], names['it'][0]['7']), ('Genève', 'Ginevra'))
 
 
+class SitemapLangs(unittest.TestCase):
+    def test_outside_the_game(self):
+        every = 'de en fr it'
+        for cc, more, want in (('NG', {}, 'en'), ('FR', {}, 'en fr'), ('IT', {}, 'en it'), ('IT', {'kg': True}, 'de en it'), ('DE', {}, every), ('CH', {'l': 'fr'}, every)):
+            self.assertEqual(' '.join(places.sitemap_langs({'cc': cc, 'x': every, **more})), want, cc)
+        # a village in its own language, one indexed in none
+        self.assertEqual(places.sitemap_langs({'cc': 'FR', 'x': 'fr'}), ['fr'])
+        self.assertEqual(places.sitemap_langs({'cc': 'NG', 'x': None}), [])
+
+
 class TownParts(unittest.TestCase):
     def test_municipality(self):
         self.assertEqual(places.municipality('DE', '07', '05315', '05315000'), 'DE.07.05315000')

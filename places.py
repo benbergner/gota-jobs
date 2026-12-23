@@ -310,6 +310,8 @@ def main():
                 'kd': region_key(cc, r[10], r[11], r[12]),
                 # its municipality's key (link_parts), dropped too
                 'km': municipality(cc, r[10], r[12], r[13]),
+                # in a German-speaking region elsewhere (sitemap_langs), dropped too
+                'kg': f'{cc}.{r[10]}.{r[11]}' in GERMAN_REGIONS,
             }
         )
 
@@ -367,7 +369,7 @@ def main():
         split |= big
     shards = collections.defaultdict(dict)
     for p in places:
-        rec = {k: v for k, v in p.items() if v is not None and k not in ('ascii', 'slug', 'ka1', 'kd', 'km')}
+        rec = {k: v for k, v in p.items() if v is not None and k not in ('ascii', 'slug', 'ka1', 'kd', 'km', 'kg')}
         shards[shard_key(p['slug'], split)][p['slug']] = rec
     write_dir(os.path.join(out, 'by-slug'), {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')) for k, v in shards.items()})
 
@@ -391,7 +393,7 @@ def main():
     region_rows = [f"{r['s']}\tde en fr it\t{r['cc']}\t{r.get('l') or ''}".rstrip('\t') for r in sorted(pages.values(), key=lambda r: -r['pop'])]
     chunks, sitemaps, listed = {}, {}, {}
     for lang in ('de', 'en', 'fr', 'it'):
-        rows_ = region_rows + [f"{p['slug']}\t{p['x']}\t{p['cc']}\t{p['l'] or ''}".rstrip('\t') for p in places if lang in (p['x'] or '').split()]
+        rows_ = region_rows + [f"{p['slug']}\t{' '.join(sitemap_langs(p))}\t{p['cc']}\t{p['l'] or ''}".rstrip('\t') for p in places if lang in sitemap_langs(p)]
         listed[lang] = len(rows_)
         sitemaps[lang] = (len(rows_) + SITEMAP_URLS - 1) // SITEMAP_URLS
         for i in range(0, len(rows_), SITEMAP_URLS):
@@ -432,6 +434,17 @@ def region_key(cc: str, a1: str, a2: str, a3: str) -> str | None:
     if not levels or len(levels) < 2:
         return None
     return f'{cc}.{a1}.{a3}' if levels[1] == 'ADM3' else f'{cc}.{a1}.{a2}'
+
+
+def sitemap_langs(p: dict) -> list[str]:
+    """The languages whose page of a place the sitemaps list: all it's indexed in in the full countries (the game's);
+    elsewhere English and its own (its region's German in South Tyrol). The others stay indexable, but a new site's few
+    crawls shouldn't go to the German, French and Italian pages of every town in Nigeria (SEO.md 7)."""
+    langs = (p['x'] or '').split()
+    if p['cc'] in FULL_COUNTRIES:
+        return langs
+    keep = {'en', p.get('l') or COUNTRY_LANG.get(p['cc'])} | ({'de'} if p.get('kg') else set())
+    return [l for l in langs if l in keep]
 
 
 def municipality(cc: str, a1: str, a3: str, a4: str) -> str | None:
