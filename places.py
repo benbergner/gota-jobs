@@ -176,6 +176,26 @@ def words(s: str) -> list[str]:
     return [w for w in slugify(s).split('-') if w]
 
 
+def search_rows(places: list[dict]) -> dict[str, list]:
+    """
+    The place search's rows by the first three letters of each word of a place's names, most populous first:
+    [name, slug, region, country, population, own language if not the country's, names], the last where its
+    names differ by language ({n, en, de, fr, it} as in the record): the search finds a place by any of them
+    and shows the reader's (Berlino typed in German: Berlin).
+    """
+    search = collections.defaultdict(list)
+    for p in places:  # most populous first
+        # a district or village by its municipality, a town by its state
+        town = p['p'] or (p['up']['n'] if p.get('up') else None)
+        region = (town if p['f'] == 'PPLX' or not p['a1'] else p['a1']) or ''
+        other = {l: p[l] for l in ('en', 'de', 'fr', 'it') if p[l] and p[l] != p['n']}
+        tail = [p['l'] or '', {'n': p['n'], **other}] if other else [p['l']] if p['l'] else []
+        for name in dict.fromkeys([p['n'], *other.values()]):
+            for key in sorted({w[:3] for w in words(name) if len(w) >= 2}):
+                search[key].append([name, p['slug'], region, p['cc'], p['pop'], *tail])
+    return search
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default='out')
@@ -373,16 +393,7 @@ def main():
         shards[shard_key(p['slug'], split)][p['slug']] = rec
     write_dir(os.path.join(out, 'by-slug'), {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')) for k, v in shards.items()})
 
-    # search: [name, slug, region, country, population, own language if not the country's], by the first three letters of each word of the name
-    search = collections.defaultdict(list)
-    for p in places:  # most populous first
-        # a district or village by its municipality, a town by its state
-        town = p['p'] or (p['up']['n'] if p.get('up') else None)
-        region = (town if p['f'] == 'PPLX' or not p['a1'] else p['a1']) or ''
-        for name in {p['n'], p['en'] or p['n'], p['de'] or p['n'], p['fr'] or p['n'], p['it'] or p['n']}:
-            for key in {w[:3] for w in words(name) if len(w) >= 2}:
-                # (its own language where it isn't its country's: its overview's at /<slug>)
-                search[key].append([name, p['slug'], region, p['cc'], p['pop'], *([p['l']] if p['l'] else [])])
+    search = search_rows(places)
     write_dir(os.path.join(out, 'search'), {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')) for k, v in search.items()})
 
     # sitemaps: per language the pages to index, each line the slug, the languages it is indexed in, its

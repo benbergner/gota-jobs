@@ -95,7 +95,7 @@ a minute (`max-age=60`, uploaded last: a new build shows within a minute). An up
   `[[slug, German, English, pop, French, Italian]]` (its districts) and `cities` (its towns that are districts of their own);
   `towns` `[[slug, local name, English or null, pop, French, Italian]]` (French and Italian left out at the end where none), most populous first, at most 100 (state) or 300
   (district), and `more` how many there are beyond.
-- `<build>/search/<abc>.json`: `[name, slug, region, country, population, own language]` (the last only where it's `l`) for each word of each place's names
+- `<build>/search/<abc>.json`: `[name, slug, region, country, population, own language, names]` (own language only where it's `l`, `''` before names; names `{n, en, de, fr, it}` only where they differ by language, the search shows the reader's) for each word of each place's names
   starting with `abc` (normalised: lower case, umlauts spelled out, no accents), most populous first.
 - `<build>/sitemap/<lang>-<n>.txt`: the pages of language `lang` (`de`, `en`, `fr`, `it`) for sitemap `n`, 10,000 a file, a
   line each: the slug, the languages listed (the place's `x`; outside DE, AT, CH, LI only English and its own), its country and its `l`, tab-separated (older builds: no country, no `l`); the

@@ -135,6 +135,16 @@ class SitemapLangs(unittest.TestCase):
         self.assertEqual(places.sitemap_langs({'cc': 'NG', 'x': None}), [])
 
 
+class SearchRows(unittest.TestCase):
+    def test_names_by_language(self):
+        p = {'n': 'Berlin', 'en': None, 'de': None, 'fr': None, 'it': 'Berlino', 'l': None, 'p': None, 'a1': 'Berlin', 'f': 'PPLC', 'cc': 'DE', 'pop': 3, 'slug': 'berlin'}
+        q = {**p, 'n': 'Werder', 'it': None, 'slug': 'werder'}
+        rows = places.search_rows([p, q])
+        names = {'n': 'Berlin', 'it': 'Berlino'}
+        self.assertEqual(rows['ber'], [['Berlin', 'berlin', 'Berlin', 'DE', 3, '', names], ['Berlino', 'berlin', 'Berlin', 'DE', 3, '', names]])
+        self.assertEqual(rows['wer'], [['Werder', 'werder', 'Berlin', 'DE', 3]])
+
+
 class TownParts(unittest.TestCase):
     def test_municipality(self):
         self.assertEqual(places.municipality('DE', '07', '05315', '05315000'), 'DE.07.05315000')
