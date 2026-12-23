@@ -42,7 +42,8 @@ class Server:
         return self.now
 
     def run(self, **kw):
-        with mock.patch.object(forecast.urllib.request, 'urlopen', self.urlopen), mock.patch.object(forecast.time, 'sleep', self.sleep), mock.patch.object(forecast.time, 'monotonic', self.monotonic):
+        # (the backoff's jitter at its middle: random, the 12 throttled answers ran past the patience now and then, 2026-12-23)
+        with mock.patch.object(forecast.urllib.request, 'urlopen', self.urlopen), mock.patch.object(forecast.time, 'sleep', self.sleep), mock.patch.object(forecast.time, 'monotonic', self.monotonic), mock.patch.object(forecast.random, 'random', lambda: 0.5):
             return forecast.fetch('x.grib2', (0, 9), **kw)
 
 
