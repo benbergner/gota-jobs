@@ -2,9 +2,10 @@
 """
 The place pages' overviews (SEO.md 1): what lies round each place of the place index, for its overview at
 /<slug>, precomputed so that the Worker reads one small record instead of the route, spot and kind files
-(its ~10 ms of CPU). Writes, under places/overview/ (FORMAT.md):
+(its ~10 ms of CPU). Writes a build of its own, places/overview/<build>/ (FORMAT.md; never changed: the edge keeps
+it for good), and places/overview/index.json naming it (a minute):
 
-  meta.json           { build, split, kinds }: the shards' prefixes split a letter further (as by-slug/),
+  index.json          { build, places, split, kinds }: the shards' prefixes split a letter further (as by-slug/),
                       the kinds pages' sitemap lists per language
   kinds/<lang>-<n>.txt the kinds pages search engines should index (SEO.md 4: KIND_INDEX_*), a line
                       each: slug, the place's indexed languages, the kind's preset id; 10,000 a file
@@ -19,7 +20,7 @@ The place pages' overviews (SEO.md 1): what lies round each place of the place i
                                 the game's town card says (explore/: first mention, people, works, food,
                                 events, old photos)
 
-Reads the place index (places.py's out/places) and the map data's builds as deploy-data has them
+Reads the place index (places.py's out/places, its index.json's build) and the map data's builds as deploy-data has them
 (public/data: discover/, routes/, pois/, explore/), GeoNames' links to Wikidata and Wikipedia
 (alternateNamesV2.zip, as places.py downloads it) and Wikidata's and Wikipedia's APIs (cached in
 cache/, with explore.py's). By hand for now, after places.py or a new build of those:
@@ -140,8 +141,10 @@ def kind_lists(records: dict, places: dict) -> dict[str, list[str]]:
 
 
 def read_places(root: str) -> dict[str, dict]:
+    from places import build_dir
+
     places = {}
-    for f in glob.glob(os.path.join(root, 'by-slug', '*.json')):
+    for f in glob.glob(os.path.join(build_dir(root), 'by-slug', '*.json')):
         with open(f) as fh:
             places.update(json.load(fh))
     return places
@@ -571,13 +574,12 @@ def main():
         if r:
             records[s] = r
     groups, split = shard(records)
-    out = os.path.join(a.out, 'places', 'overview')
+    from places import write_index
+
+    layer = os.path.join(a.out, 'places', 'overview')
+    build = time.strftime('%Y%m%d%H%M', time.gmtime())
+    out = os.path.join(layer, build)
     os.makedirs(out, exist_ok=True)
-    for f in os.listdir(out):
-        if os.path.isfile(os.path.join(out, f)):
-            os.remove(os.path.join(out, f))
-    for f in glob.glob(os.path.join(out, 'kinds', '*.txt')):
-        os.remove(f)
     for k, g in groups.items():
         with open(os.path.join(out, k + '.json'), 'w') as fh:
             json.dump(g, fh, ensure_ascii=False, separators=(',', ':'))
@@ -590,50 +592,23 @@ def main():
             with open(os.path.join(out, 'kinds', f'{lang}-{i // SITEMAP_URLS}.txt'), 'w') as fh:
                 fh.write('\n'.join(rows[i : i + SITEMAP_URLS]))
     log('kinds pages to index:', {k: len(v) for k, v in lists.items()})
-    with open(os.path.join(out, 'meta.json'), 'w') as fh:
-        json.dump({'build': time.strftime('%Y%m%d%H%M'), 'places': len(records), 'split': split, 'kinds': kinds}, fh)
+    write_index(layer, {'build': build, 'places': len(records), 'split': split, 'kinds': kinds})
     log('wrote', len(records), 'records in', len(groups), 'shards to', out)
     if a.upload:
         upload(a.out)
 
 
 def upload(root: str):
-    """<root>/places/overview to world-public: new and changed files, meta.json last, then the files gone."""
-    import concurrent.futures as cf
-    import hashlib
-
+    """<root>/places/overview's build to world-public (places.py upload_build: the build, the index, the files gone)."""
     from places import r2_public
 
     upload_to(root, *r2_public())
 
 
 def upload_to(root: str, s3, bucket: str):
-    import concurrent.futures as cf
-    import hashlib
+    from places import upload_build
 
-    existing = {}
-    for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix='places/overview/'):
-        for o in page.get('Contents', []):
-            existing[o['Key']] = o['ETag'].strip('"')
-    d = os.path.join(root, 'places', 'overview')
-    local = {f'places/overview/{os.path.relpath(os.path.join(dd, f), d)}': os.path.join(dd, f) for dd, _, fs in os.walk(d) for f in fs}
-
-    def put(key: str):
-        body = open(local[key], 'rb').read()
-        if existing.get(key) == hashlib.md5(body).hexdigest():
-            return 0
-        ctype = 'application/json' if key.endswith('.json') else 'text/plain; charset=utf-8'
-        s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType=ctype, CacheControl='public, max-age=86400')
-        return 1
-
-    meta = 'places/overview/meta.json'
-    with cf.ThreadPoolExecutor(16) as pool:
-        n = sum(pool.map(put, sorted(k for k in local if k != meta)))
-    n += put(meta)
-    gone = [k for k in existing if k not in local]
-    for i in range(0, len(gone), 1000):
-        s3.delete_objects(Bucket=bucket, Delete={'Objects': [{'Key': k} for k in gone[i : i + 1000]]})
-    log(bucket, 'uploaded', n, 'changed of', len(local), 'deleted', len(gone))
+    upload_build(root, 'places/overview', s3, bucket)
 
 
 if __name__ == '__main__':

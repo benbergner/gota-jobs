@@ -2,7 +2,9 @@
 """
 The place index (PLACES.md): GeoNames' populated places, every one worldwide of 500 people or more and
 all of them in FULL_COUNTRIES, each with a URL slug that is assigned once and then kept (slugs.tsv:
-the previous build's, the new places get new ones). Writes, under places/ (FORMAT.md):
+the previous build's, the new places get new ones). Writes a build of its own, places/<build>/ (FORMAT.md),
+and places/index.json naming it (what meta.json had, and `build`): the build's files never change, so the
+edge keeps them for good, the index a minute (a new build shows within it):
 
   slugs.tsv              geonameid and slug of every place ever given one
   by-slug/<abc>.json     the places by the first three letters of their slug, four or more where that
@@ -12,7 +14,7 @@ the previous build's, the new places get new ones). Writes, under places/ (FORMA
   regions/<slug>.json    the region pages' (SEO.md 4): states and districts of REGION_LEVELS, their
                          towns and districts; each place's record names its state's and district's slugs
 
-  python places.py --out out                    # downloads GeoNames into cache/, keeps out/places/slugs.tsv
+  python places.py --out out                    # downloads GeoNames into cache/, keeps out/places/<build>/slugs.tsv
   python places.py --out out --slugs prev.tsv   # with the slugs of the build before
   python places.py --out out --upload           # ... and to world-public (R2_ACCOUNT_ID, R2_PUBLIC_ACCESS_KEY_ID, R2_PUBLIC_SECRET_ACCESS_KEY)
 """
@@ -175,11 +177,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default='out')
     ap.add_argument('--cache', default='cache')
-    ap.add_argument('--slugs', help="the previous build's slugs.tsv (default: <out>/places/slugs.tsv if there; with --upload, R2's)")
+    ap.add_argument('--slugs', help="the previous build's slugs.tsv (default: <out>/places' build's if there; with --upload, R2's)")
     ap.add_argument('--upload', action='store_true')
     a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
-    out = os.path.join(a.out, 'places')
+    layer = os.path.join(a.out, 'places')
+    prev_local = os.path.join(build_dir(layer), 'slugs.tsv')
+    build = time.strftime('%Y%m%d%H%M', time.gmtime())
+    out = os.path.join(layer, build)
     os.makedirs(out, exist_ok=True)
 
     countries = {r[0]: r[4] for r in lines(download('countryInfo.txt', a.cache)) if len(r) > 4}
@@ -304,13 +309,13 @@ def main():
         )
 
     # slugs: the previous build's kept, then the new places most important first
-    prev_path = a.slugs or os.path.join(out, 'slugs.tsv')
+    prev_path = a.slugs or prev_local
     prev_data = open(prev_path, 'rb').read() if os.path.exists(prev_path) else None
     if a.upload and not a.slugs:
         # the published slugs, so that no place's URL changes (none there: the first build)
         s3, bucket = r2_public()
         try:
-            prev_data = s3.get_object(Bucket=bucket, Key='places/slugs.tsv')['Body'].read()
+            prev_data = s3.get_object(Bucket=bucket, Key=f"{remote_build_prefix(s3, bucket, 'places')}/slugs.tsv")['Body'].read()
         except s3.exceptions.NoSuchKey:
             prev_data = None
     prev = {int(r[0]): r[1] for r in lines(prev_data)} if prev_data else {}
@@ -385,9 +390,8 @@ def main():
         for i in range(0, len(rows_), SITEMAP_URLS):
             chunks[f'{lang}-{i // SITEMAP_URLS}'] = '\n'.join(rows_[i : i + SITEMAP_URLS])
     write_dir(os.path.join(out, 'sitemap'), chunks, '.txt')
-    meta = {'places': len(places), 'regions': len(pages), 'sitemaps': sitemaps, 'listed': listed, 'split': sorted(split)}
-    with open(os.path.join(out, 'meta.json'), 'w') as fh:
-        json.dump(meta, fh)
+    meta = {'build': build, 'places': len(places), 'regions': len(pages), 'sitemaps': sitemaps, 'listed': listed, 'split': sorted(split)}
+    write_index(layer, meta, keep=('overview',))
     log(meta, 'shards', len(shards), 'search keys', len(search))
     if a.upload:
         upload(a.out)
@@ -582,19 +586,72 @@ def r2_public():
     return s3, os.environ.get('R2_PUBLIC_BUCKET', 'world-public')
 
 
+# A layer of builds (places/, places/overview/): <layer>/<build>/… never changes, <layer>/index.json names the
+# build and carries its meta (split, sitemaps, …). The layout before had the files at <layer>/ and meta.json there.
+IMMUTABLE = 'public, max-age=31536000, immutable'
+INDEX_CACHE = 'public, max-age=60'
+
+
+def build_dir(layer: str) -> str:
+    """The folder of a local layer's build (index.json's), else the layer itself (the layout before, or none yet)."""
+    try:
+        with open(os.path.join(layer, 'index.json')) as fh:
+            return os.path.join(layer, json.load(fh)['build'])
+    except (OSError, KeyError, ValueError):
+        return layer
+
+
+def write_index(layer: str, meta: dict, keep: tuple[str, ...] = ()):
+    """<layer>/index.json for the build meta['build'], and the layer's other builds and files left out of it removed (but `keep`)."""
+    import shutil
+
+    for name in os.listdir(layer):
+        if name in (meta['build'], 'index.json') or name in keep:
+            continue
+        path = os.path.join(layer, name)
+        shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+    with open(os.path.join(layer, 'index.json'), 'w') as fh:
+        json.dump(meta, fh)
+
+
+def remote_index(s3, bucket: str, layer: str) -> dict | None:
+    try:
+        return json.loads(s3.get_object(Bucket=bucket, Key=f'{layer}/index.json')['Body'].read())
+    except s3.exceptions.NoSuchKey:
+        return None
+
+
+def remote_build_prefix(s3, bucket: str, layer: str) -> str:
+    """Where the published build's files are: <layer>/<build>, or <layer> in the layout before."""
+    index = remote_index(s3, bucket, layer)
+    return f"{layer}/{index['build']}" if index else layer
+
+
 def upload(root: str):
-    """Everything under <root>/places to world-public: new and changed files, then the files gone."""
+    """The place index's build under <root>/places to world-public (upload_build)."""
     upload_to(root, *r2_public())
 
 
 def upload_to(root: str, s3, bucket: str):
+    upload_build(root, 'places', s3, bucket, keep=('places/overview/',))
 
+
+def upload_build(root: str, layer: str, s3, bucket: str, keep: tuple[str, ...] = ()):
+    """
+    <root>/<layer>'s build to <layer>/<build>/ (cached for good), then <layer>/index.json (a minute); then the
+    layer's files that are neither this build's nor the one it replaces (open pages may still read that one
+    for a minute) removed, the layout before's too; `keep`: prefixes another job writes (places/overview/).
+    """
+    with open(os.path.join(root, layer, 'index.json'), 'rb') as fh:
+        index_body = fh.read()
+    build = json.loads(index_body)['build']
+    before = (remote_index(s3, bucket, layer) or {}).get('build')
     existing = {}
-    for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix='places/'):
+    for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix=f'{layer}/'):
         for o in page.get('Contents', []):
             existing[o['Key']] = o['ETag'].strip('"')
     local = {}
-    for d, _, fs in os.walk(os.path.join(root, 'places')):
+    for d, _, fs in os.walk(os.path.join(root, layer, build)):
         for f in fs:
             path = os.path.join(d, f)
             local[os.path.relpath(path, root).replace(os.sep, '/')] = path
@@ -604,16 +661,18 @@ def upload_to(root: str, s3, bucket: str):
         if existing.get(key) == hashlib.md5(body).hexdigest():
             return 0
         ctype = 'application/json' if key.endswith('.json') else 'text/plain; charset=utf-8'
-        s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType=ctype, CacheControl='public, max-age=86400')
+        s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType=ctype, CacheControl=IMMUTABLE)
         return 1
 
     with cf.ThreadPoolExecutor(16) as pool:
         n = sum(pool.map(put, sorted(local)))
-    # (places/overview/ is overview.py's, uploaded by it)
-    gone = [k for k in existing if k not in local and not k.startswith('places/overview/')]
+    # (the index last: it never names a build not all there)
+    s3.put_object(Bucket=bucket, Key=f'{layer}/index.json', Body=index_body, ContentType='application/json', CacheControl=INDEX_CACHE)
+    kept = [f'{layer}/{build}/'] + ([f'{layer}/{before}/'] if before and before != build else []) + list(keep)
+    gone = [k for k in existing if k not in local and k != f'{layer}/index.json' and not any(k.startswith(p) for p in kept)]
     for i in range(0, len(gone), 1000):
         s3.delete_objects(Bucket=bucket, Delete={'Objects': [{'Key': k} for k in gone[i : i + 1000]]})
-    log(bucket, 'uploaded', n, 'changed of', len(local), 'deleted', len(gone))
+    log(bucket, layer, build, 'uploaded', n, 'of', len(local), 'kept', before, 'deleted', len(gone))
 
 
 if __name__ == '__main__':
