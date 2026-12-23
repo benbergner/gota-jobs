@@ -125,5 +125,27 @@ class Regions(unittest.TestCase):
         self.assertEqual((names['fr'][0]['7'], names['it'][0]['7']), ('Genève', 'Ginevra'))
 
 
+class TownParts(unittest.TestCase):
+    def test_municipality(self):
+        self.assertEqual(places.municipality('DE', '07', '05315', '05315000'), 'DE.07.05315000')
+        # a town's Bezirk is ADM4 in Graz, ADM3 in Vienna (the town itself has neither)
+        self.assertEqual(places.municipality('AT', '06', '60101', '5'), places.municipality('AT', '06', '60101', ''))
+        self.assertEqual(places.municipality('AT', '09', '910', ''), places.municipality('AT', '09', '', ''))
+        self.assertIsNone(places.municipality('CH', 'BE', '', ''))
+        self.assertIsNone(places.municipality('FR', '11', '75', '751'))
+
+    def test_link_parts(self):
+        def p(slug, pop, km, f='PPL', **more):
+            return {'slug': slug, 'n': slug.title(), 'pop': pop, 'f': f, 'cc': 'DE', 'km': km, **more}
+
+        ps = [p('koeln', 1000000, 'k', fr='Cologne'), p('ehrenfeld', 0, 'k', 'PPLX'), p('eil', 8849, 'k'), p('werder', 26000, 'w'), p('glindow', 0, 'w'), p('nirgends', 0, None)]
+        self.assertEqual(places.link_parts(ps), 2)
+        by = {x['slug']: x.get('up') for x in ps}
+        # a district GeoNames calls a town (Eil) too; none in a small town, none without a municipality
+        self.assertEqual(by['ehrenfeld'], {'s': 'koeln', 'n': 'Koeln', 'fr': 'Cologne', 'cc': 'DE'})
+        self.assertEqual(by['eil'], by['ehrenfeld'])
+        self.assertEqual([s for s, u in by.items() if u], ['ehrenfeld', 'eil'])
+
+
 if __name__ == '__main__':
     unittest.main()

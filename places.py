@@ -71,6 +71,9 @@ STATE_WORD = {'DE': 'Bundesland', 'AT': 'Bundesland', 'CH': 'Kanton', 'LI': ''}
 # a region whose biggest town has this share of its people is that town (a kreisfreie Stadt, Wien, Basel):
 # no page of its own, its places link to the town
 CITY_SHARE = 0.6
+# Towns of this many people list their districts (SEO.md 8.1): the other places of their municipality, each with
+# its town (`up`)
+PARTS_MIN_POP = 50000
 # towns a region page lists at most (most populous first)
 REGION_TOWNS = {'state': 100, 'district': 300}
 # places per by-slug shard at most (where a longer prefix can split it)
@@ -305,6 +308,8 @@ def main():
                 # the keys of its state and district (make_regions), dropped from the record
                 'ka1': f'{cc}.{r[10]}',
                 'kd': region_key(cc, r[10], r[11], r[12]),
+                # its municipality's key (link_parts), dropped too
+                'km': municipality(cc, r[10], r[12], r[13]),
             }
         )
 
@@ -345,6 +350,7 @@ def main():
         p['slug'] = next((s for s in tries if s not in taken), f'{base}-{p["id"]}')
         taken.add(p['slug'])
         prev[p['id']] = p['slug']
+    log('districts of towns', link_parts(places))
     with open(os.path.join(out, 'slugs.tsv'), 'w') as fh:
         fh.write('# geonameid\tslug: assigned once, never changed\n')
         for gid, slug in sorted(prev.items()):
@@ -361,7 +367,7 @@ def main():
         split |= big
     shards = collections.defaultdict(dict)
     for p in places:
-        rec = {k: v for k, v in p.items() if v is not None and k not in ('ascii', 'slug', 'ka1', 'kd')}
+        rec = {k: v for k, v in p.items() if v is not None and k not in ('ascii', 'slug', 'ka1', 'kd', 'km')}
         shards[shard_key(p['slug'], split)][p['slug']] = rec
     write_dir(os.path.join(out, 'by-slug'), {k: json.dumps(v, ensure_ascii=False, separators=(',', ':')) for k, v in shards.items()})
 
@@ -369,7 +375,8 @@ def main():
     search = collections.defaultdict(list)
     for p in places:  # most populous first
         # a district or village by its municipality, a town by its state
-        region = (p['p'] if p['f'] == 'PPLX' or not p['a1'] else p['a1']) or ''
+        town = p['p'] or (p['up']['n'] if p.get('up') else None)
+        region = (town if p['f'] == 'PPLX' or not p['a1'] else p['a1']) or ''
         for name in {p['n'], p['en'] or p['n'], p['de'] or p['n'], p['fr'] or p['n'], p['it'] or p['n']}:
             for key in {w[:3] for w in words(name) if len(w) >= 2}:
                 # (its own language where it isn't its country's: its overview's at /<slug>)
@@ -425,6 +432,33 @@ def region_key(cc: str, a1: str, a2: str, a3: str) -> str | None:
     if not levels or len(levels) < 2:
         return None
     return f'{cc}.{a1}.{a3}' if levels[1] == 'ADM3' else f'{cc}.{a1}.{a2}'
+
+
+def municipality(cc: str, a1: str, a3: str, a4: str) -> str | None:
+    """A place's municipality: Germany's by its Gemeinde (ADM4), Austria's and Switzerland's by ADM3 (ADM4 is a town's
+    Bezirk there); Vienna is its state (its districts are its ADM3, the town itself has none)."""
+    if cc == 'AT' and a1 == '09':
+        return 'AT.09'
+    code = a4 if cc == 'DE' else a3
+    return f'{cc}.{a1}.{code}' if code and cc in FULL_COUNTRIES else None
+
+
+def link_parts(places: list) -> int:
+    """The districts of towns of PARTS_MIN_POP people or more: every other place of the town's municipality gets the town
+    (`up`: slug, names, country, own language), whatever GeoNames calls it (Köln's Eil and Zündorf are towns there). The
+    town is its municipality's biggest place that isn't a part of one; returns how many places got one."""
+    towns = {}
+    for p in places:
+        k = p['km']
+        if k and p['f'] != 'PPLX' and (k not in towns or p['pop'] > towns[k]['pop']):
+            towns[k] = p
+    n = 0
+    for p in places:
+        t = towns.get(p['km'])
+        if t and t is not p and t['pop'] >= PARTS_MIN_POP:
+            p['up'] = {'s': t['slug'], **{k: t[k] for k in ('n', 'en', 'de', 'fr', 'it', 'l', 'cc') if t.get(k)}}
+            n += 1
+    return n
 
 
 def region_keys(p: dict) -> list:

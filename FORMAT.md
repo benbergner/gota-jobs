@@ -85,7 +85,8 @@ a minute (`max-age=60`, uploaded last: a new build shows within a minute). An up
   feature code), `tz`, `ele` (m), `x` (the languages whose page search engines should index, e.g.
   `"de en"`; absent: none); in DE, AT and CH `r1` and `r2` (the slugs of its state's and district's
   pages, where they have one) and `a3`, `a3en`, `a3fr`, `a3it` (its district's German, English, French and
-  Italian names: a Landkreis in Germany, a Bezirk elsewhere). Absent keys are empty.
+  Italian names: a Landkreis in Germany, a Bezirk elsewhere); a district of a town of 50,000 people or more `up`, its
+  town (`s` slug, `n`, `en`, `de`, `fr`, `it`, `l`, `cc`): every other place of the town's municipality. Absent keys are empty.
 - `<build>/regions/<slug>.json`: a region page's record (SEO.md 4): the states and districts of DE, AT and CH
   (Germany's districts are its Kreise, GeoNames ADM3) that aren't one town (a kreisfreie Stadt, Wien).
   `s` slug, `k` (`state`, `district`), `cc`, `n` German name, `en`, `fr`, `it` if different, `l` (its own
@@ -101,10 +102,12 @@ a minute (`max-age=60`, uploaded last: a new build shows within a minute). An up
   region pages first, with `x` `de en fr it`.
 - `overview/` (written by `overview.py`, not `places.py`, whose upload leaves it alone): `index.json`
   `{ build, places, split, kinds }` (`kinds`: `{ de, en, fr, it }` the files of `kinds/`), under `<build>/` `kinds/<lang>-<n>.txt`
-  the kinds pages to index (towns of 5,000 people or more, a kind with 3 places or more), a line each:
-  slug, the place's `x`, the kind's preset id; and `<prefix>.json` `{ slug: record }`, sharded as `by-slug/` but by its own
+  the kinds pages to index (towns of 5,000 people or more and big towns' districts, a kind with 3 places or more), a line each:
+  slug, the place's `x`, the kind's preset id; `parts.txt` the big towns' districts, a slug a line, the liveliest first (rendered
+  ahead by the deploy); and `<prefix>.json` `{ slug: record }`, sharded as `by-slug/` but by its own
   `split`. A record (absent keys: none): `near` the towns nearby, nearest first (`s` slug, `n`, `en`, `de`
-  names as a place's, `cc`, `d` km); `kinds` `[[preset id, count]]`, the most first, within `km` (Germany,
+  names as a place's, `cc`, `d` km); `parts` the same for a big town's districts, the most places round them first, and for a
+  district its 8 nearest neighbours (`n` without the town: "Ehrenfeld"); `kinds` `[[preset id, count]]`, the most first, within `km` (Germany,
   from `pois/`); `trips` the best named day trips within 40 km (`n` name, `k` discover kind, `d` km);
   `routes` named routes passing within 8 km (`id` OSM relation, `n`, `a` activity, `len` km, `d` km).
 

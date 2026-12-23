@@ -9,8 +9,11 @@ it for good), and places/overview/index.json naming it (a minute):
                       the kinds pages' sitemap lists per language
   kinds/<lang>-<n>.txt the kinds pages search engines should index (SEO.md 4: KIND_INDEX_*), a line
                       each: slug, the place's indexed languages, the kind's preset id; 10,000 a file
+  parts.txt           the districts of all towns, the liveliest first: the ones rendered ahead (scripts/prerender-places.ts)
   <prefix>.json       { slug: record } for the slugs starting with <prefix>; a record:
                         near    towns nearby (every place)
+                        parts   a town's districts (places.py `up`), the liveliest first; a district's
+                                neighbouring ones, the nearest first
                         kinds   the places tab's kinds round it, km the radius (GAME_COUNTRIES: pois/)
                         trips   the best day trips nearby (discover/)
                         routes  named routes nearby (routes/)
@@ -47,6 +50,10 @@ import numpy as np
 NEAR_MAX = 10
 NEAR_KM = 40
 BIG_KM = 100
+# a district's neighbouring districts: this many
+SIBLINGS_MAX = 8
+# two districts of a town of one name nearer than this are one (GeoNames has some twice)
+SAME_KM = 2
 # the kinds an overview counts (the places tab's presets: src/poiRows.json), the most first, this many
 KINDS = [
     'leisure/playground', 'amenity/restaurant', 'amenity/cafe', 'amenity/ice_cream', 'amenity/biergarten', 'amenity/pub',
@@ -117,8 +124,8 @@ class Grid:
         return idx[keep], d[keep]
 
 
-# Which kinds pages (/<slug>/<kind>, POIS.md P9) are indexed: in towns of this many people, a kind with this
-# many places round the town (its overview record's count); the same rule in src/server/page.ts.
+# Which kinds pages (/<slug>/<kind>, POIS.md P9) are indexed: in towns of this many people and big towns' districts
+# (`up`: most have no population in GeoNames), a kind with this many places round the town (its overview record's count); the same rule in src/server/page.ts.
 KIND_INDEX_MIN_POP = 5000
 # the languages of the overviews' Wikipedia texts and descriptions (the pages', src/i18n.ts LANGS)
 ABOUT_LANGS = ('de', 'en', 'fr', 'it')
@@ -131,7 +138,7 @@ def kind_lists(records: dict, places: dict) -> dict[str, list[str]]:
     out = {'de': [], 'en': [], 'fr': [], 'it': []}
     for s in sorted(records, key=lambda s: -places[s].get('pop', 0)):
         p = places[s]
-        if p.get('pop', 0) < KIND_INDEX_MIN_POP or not p.get('x'):
+        if (p.get('pop', 0) < KIND_INDEX_MIN_POP and not p.get('up')) or not p.get('x'):
             continue
         for kind, n in records[s].get('kinds', []):
             if n >= KIND_INDEX_MIN:
@@ -157,13 +164,17 @@ def near_towns(slugs: list[str], places: dict[str, dict]) -> dict[str, list]:
     lon = np.array([places[s]['lon'] for s in slugs])
     pop = np.array([places[s].get('pop', 0) for s in slugs])
     part = np.array([places[s].get('f') == 'PPLX' for s in slugs])
+    # the town each belongs to: itself, or the one it's a district of
+    at = {s: i for i, s in enumerate(slugs)}
+    town = np.array([at.get(places[s]['up']['s'], i) if places[s].get('up') else i for i, s in enumerate(slugs)])
     grid = Grid(lat, lon)
     out = {}
     for i, slug in enumerate(slugs):
         idx, d = grid.near(lat[i], lon[i], BIG_KM)
-        own = min(pop[i], 5000) / 2
+        # (a big town's district as a town of 5,000: most have no population, and got the hamlets round the town)
+        own = (5000 if town[i] != i else min(pop[i], 5000)) / 2
         # (outside the place's own area: a city's districts aren't towns nearby)
-        ok = (idx != i) & ~part[idx] & (d > radius_for(pop[i]) / 1000)
+        ok = (town[idx] != town[i]) & ~part[idx] & (d > radius_for(pop[i]) / 1000)
         close = ok & (d <= NEAR_KM) & (pop[idx] >= own)
         big = ok & (pop[idx] >= max(pop[i], 20000) * 2)
         pick = list(idx[close][np.argsort(d[close])][: NEAR_MAX - 2])
@@ -179,16 +190,58 @@ def near_towns(slugs: list[str], places: dict[str, dict]) -> dict[str, list]:
             continue
         dist = dict(zip(idx, d))
         pick.sort(key=lambda j: dist[j])
-        rows = []
-        for j in pick:
-            p = places[slugs[j]]
-            r = {'s': slugs[j], 'n': p['n'], 'cc': p['cc'], 'd': round(float(dist[j]), 1)}
-            for k in ('en', 'de', 'fr', 'it', 'l'):
-                if p.get(k):
-                    r[k] = p[k]
-            rows.append(r)
-        out[slug] = rows
+        out[slug] = [link_row(slugs[j], places[slugs[j]], dist[j]) for j in pick]
     return out
+
+
+def link_row(slug: str, p: dict, d: float) -> dict:
+    """A place as another's record links it: slug, names, country, own language, how far (km)."""
+    return {'s': slug, 'n': p['n'], 'cc': p['cc'], 'd': round(float(d), 1), **{k: p[k] for k in ('en', 'de', 'fr', 'it', 'l') if p.get(k)}}
+
+
+def part_name(name: str, town: str) -> str:
+    """A district's name in its own town's list: "Ehrenfeld" for "Köln-Ehrenfeld", "Oerlikon" for "Zürich (Kreis 11) /
+    Oerlikon", "Kreis 11" for "Zürich (Kreis 11)", "Sennhof" for "Sennhof (Winterthur)"."""
+    n = name.split(' / ')[-1].strip()
+    t = re.escape(town)
+    m = re.fullmatch(rf'{t}\s*\((.+)\)', n) or re.fullmatch(rf'(.+?)\s*\({t}\)', n) or re.fullmatch(rf'{t}\s*-\s*(.+)', n)
+    return m.group(1) if m else n
+
+
+def town_parts(slugs: list[str], places: dict[str, dict], lively: dict[str, int]) -> tuple[dict[str, list], list[str]]:
+    """The districts (SEO.md 8.1): each town's (places.py `up`), the most places of the KINDS round them first (most have
+    no population), and each district's nearest others; and all of them, the liveliest first."""
+    of = collections.defaultdict(list)
+    for s in slugs:
+        if places[s].get('up') and places[s]['up']['s'] in places:
+            of[places[s]['up']['s']].append(s)
+    out, every = {}, []
+
+    def km(a: str, b: str) -> float:
+        p, q = places[a], places[b]
+        return math.hypot((p['lat'] - q['lat']) * 111.32, (p['lon'] - q['lon']) * 111.32 * math.cos(math.radians(p['lat'])))
+
+    def row(s: str, town: dict, d: float) -> dict:
+        r = link_row(s, places[s], d)
+        for k in ('n', 'en', 'de', 'fr', 'it'):
+            if k in r:
+                r[k] = part_name(r[k], town.get(k) or town['n'])
+        return {k: v for k, v in r.items() if k not in ('en', 'de', 'fr', 'it') or v != r['n']}
+
+    for t, parts in of.items():
+        town, kept = places[t], []
+        for s in sorted(parts, key=lambda s: (-lively.get(s, 0), -places[s].get('pop', 0), s)):
+            n = part_name(places[s]['n'], town['n'])
+            if n != town['n'] and not any(n == m and km(s, o) < SAME_KM for o, m in kept):
+                kept.append((s, n))
+        every += [s for s, _ in kept]
+        if kept:
+            out[t] = [row(s, town, km(t, s)) for s, _ in kept]
+        for s in parts:
+            near = sorted((km(s, o), o) for o, n in kept if o != s and n != part_name(places[s]['n'], town['n']))[:SIBLINGS_MAX]
+            if near:
+                out[s] = [row(o, town, d) for d, o in near]
+    return out, sorted(every, key=lambda s: (-lively.get(s, 0), -places[s].get('pop', 0), s))
 
 
 def kind_counts(slugs: list[str], places: dict[str, dict], pois: str) -> dict[str, tuple[list, float]]:
@@ -553,6 +606,8 @@ def main():
     log('near:', len(near))
     kinds = kind_counts(slugs, places, os.path.join(a.data, 'pois'))
     log('kinds:', len(kinds))
+    parts, every_part = town_parts(slugs, places, {s: sum(n for _, n in k) for s, (k, _) in kinds.items()})
+    log('districts:', len(every_part))
     trips = day_trips(slugs, places, os.path.join(a.data, 'discover'))
     log('trips:', len(trips))
     routes = routes_near(slugs, places, os.path.join(a.data, 'routes'))
@@ -564,6 +619,8 @@ def main():
         r = {}
         if s in near:
             r['near'] = near[s]
+        if s in parts:
+            r['parts'] = parts[s]
         if kinds.get(s):
             r['kinds'], r['km'] = [list(k) for k in kinds[s][0]], kinds[s][1]
         if trips.get(s):
@@ -583,6 +640,8 @@ def main():
     for k, g in groups.items():
         with open(os.path.join(out, k + '.json'), 'w') as fh:
             json.dump(g, fh, ensure_ascii=False, separators=(',', ':'))
+    with open(os.path.join(out, 'parts.txt'), 'w') as fh:
+        fh.write('\n'.join(every_part))
     lists = kind_lists(records, places)
     os.makedirs(os.path.join(out, 'kinds'), exist_ok=True)
     kinds = {}
