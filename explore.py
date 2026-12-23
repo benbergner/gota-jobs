@@ -54,9 +54,10 @@ USER_AGENT = 'GoPlayEarth-explore/0.1 (https://goplayearth.com)'
 # the extract's own caches (read_osm, plants): '' for the whole build, '-<extract>' for one country group's (--merge)
 EXTRACT_TAG = ''
 WD_API = 'https://www.wikidata.org/w/api.php?'
+# the guides' (Wikivoyage's dumps: German and English only)
 LANGS = ('de', 'en')
-# (SWITZERLAND.md 7: Romandie's and Ticino's best articles are French and Italian: a card's text in them where there
-# is none in German or English, the client says which; both() keeps them only then)
+# Wikipedia's and Wikidata's: the game's four (SWITZERLAND.md 10: a card in French or Italian for a player in them,
+# and Romandie's and Ticino's best articles are theirs; the client says which language a text is in)
 SOURCE_LANGS = ('fr', 'it')
 WIKI_LANGS = LANGS + SOURCE_LANGS
 # the site's files: one per map tile of this zoom (z10: ~25 × 16 km in Germany), a few a drive
@@ -591,10 +592,10 @@ def labels(qs: set[str], cache: str) -> dict[str, dict | None]:
     """The labels and descriptions of the items the facts point at (an architect, a style, a river's mouth)."""
     def fetch(batch):
         d = get_json(WD_API + urllib.parse.urlencode({'action': 'wbgetentities', 'ids': '|'.join(batch), 'format': 'json',
-                                                       'props': 'labels|descriptions', 'languages': '|'.join(LANGS), 'maxlag': 5}))
+                                                       'props': 'labels|descriptions', 'languages': '|'.join(WIKI_LANGS), 'maxlag': 5}))
         return {q: {'l': {k: v['value'] for k, v in e.get('labels', {}).items()},
                     'd': {k: v['value'] for k, v in e.get('descriptions', {}).items()}} for q, e in d.get('entities', {}).items() if 'missing' not in e}
-    return cached(os.path.join(cache, 'explore-labels.jsonl'), sorted(qs), 50, fetch, threads=2)
+    return cached(os.path.join(cache, 'explore-labels-4.jsonl'), sorted(qs), 50, fetch, threads=2)
 
 
 WDQS = 'https://query.wikidata.org/sparql'
@@ -1739,10 +1740,8 @@ def pick(d: dict | None, lang: str) -> str | None:
 
 
 def both(d: dict | None) -> dict | None:
-    """A {de, en} pair with what there is; where neither, the first of French and Italian there is (None: none)."""
-    out = {k: v for k, v in (d or {}).items() if k in LANGS and v}
-    if not out:
-        out = next(({k: d[k]} for k in SOURCE_LANGS if (d or {}).get(k)), {})
+    """The game's languages (WIKI_LANGS) there are, {de, en, fr, it} (None: none)."""
+    out = {k: v for k, v in (d or {}).items() if k in WIKI_LANGS and v}
     return out or None
 
 

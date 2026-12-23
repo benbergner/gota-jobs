@@ -208,7 +208,7 @@ name (as the game's regions have it) its `q`, `pop`, `d` (description), `capital
 
 `<build>/cell/<x>-<y>.json.gz`: gzipped JSON, everything in the z10 tile `x`, `y` (~25 × 16 km).
 Each build's files lie under `<build>/` and never change; a rebuild writes a new build and drops the
-old one. A text in two languages (`Both`) is `{ de, en }` with what there is. Absent keys are empty.
+old one. A text in the game's languages (`Both`) is `{ de, en, fr, it }` with what there is (Wikivoyage's tips: `de`, `en`). Absent keys are empty.
 
 - `sights`: most famous first, each:
 

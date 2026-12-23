@@ -1,5 +1,5 @@
-"""SWITZERLAND.md 7 in jobs/explore.py: a text in French or Italian only where there is none in German or English
-(both), the Swiss register's specialities (specialities-ch.tsv) read as eAmbrosia's rows, each where a place says,
+"""SWITZERLAND.md 7 and 10 in jobs/explore.py: the texts in the game's four languages there are, French and Italian
+too where German or English is (both), the Swiss register's specialities (specialities-ch.tsv) read as eAmbrosia's rows, each where a place says,
 and matched to a canton's card by its Wikidata label. Run by npm test (tests/run.mjs, `jobs`)."""
 import os
 import sys
@@ -10,9 +10,9 @@ import explore  # noqa: E402
 
 
 class Both(unittest.TestCase):
-    def test_game_languages_first(self):
-        self.assertEqual(explore.both({'de': 'Schloss', 'fr': 'Château'}), {'de': 'Schloss'})
-        self.assertEqual(explore.both({'fr': 'Château de Chillon', 'it': 'Castello'}), {'fr': 'Château de Chillon'})
+    def test_game_languages(self):
+        self.assertEqual(explore.both({'de': 'Schloss', 'fr': 'Château', 'rm': 'Chastè'}), {'de': 'Schloss', 'fr': 'Château'})
+        self.assertEqual(explore.both({'fr': 'Château de Chillon', 'it': 'Castello'}), {'fr': 'Château de Chillon', 'it': 'Castello'})
         self.assertEqual(explore.both({'it': 'Castelgrande'}), {'it': 'Castelgrande'})
         self.assertIsNone(explore.both({'rm': 'Chastè'}))
 
